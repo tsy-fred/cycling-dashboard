@@ -48,6 +48,8 @@ struct SidebarView: View {
                     }
                 }
             }
+
+            SidebarMaintenanceSection()
         }
         .listStyle(.sidebar)
         .scrollIndicators(.hidden)

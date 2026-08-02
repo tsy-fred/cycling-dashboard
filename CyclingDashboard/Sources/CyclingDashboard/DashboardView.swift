@@ -3,11 +3,12 @@ import MapKit
 
 struct DashboardView: View {
     @Environment(DataStore.self) var store
-    @AppStorage("darkMode") private var isDarkMode = true
+    @AppStorage("appearance") private var appearanceRaw = AppearancePreference.system.rawValue
     @State private var selectedRoute: String? = nil
     @State private var selectedRide: Ride? = nil
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion())
     @State private var showImport = false
+    @State private var showMaintenanceRecord = false
     @State private var showAllRides = false
     @State private var statsMonth: String? = nil
     @State private var mapStyle: MapStyleType = .standard
@@ -22,65 +23,78 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(selectedRoute: $selectedRoute)
-        } detail: {
-            if let ride = selectedRide {
-                NavigationStack {
-                    RideDetailView(
-                        ride: ride,
-                        onDelete: {
-                            selectedRide = nil
-                            if let route = selectedRoute,
-                               store.ridesByRoute[route]?.isEmpty != false {
-                                selectedRoute = nil
+        ZStack {
+            NavigationSplitView {
+                SidebarView(selectedRoute: $selectedRoute)
+            } detail: {
+                if let ride = selectedRide {
+                    NavigationStack {
+                        RideDetailView(
+                            ride: ride,
+                            onDelete: {
+                                selectedRide = nil
+                                if let route = selectedRoute,
+                                   store.ridesByRoute[route]?.isEmpty != false {
+                                    selectedRoute = nil
+                                }
+                            },
+                            onRouteRenamed: { oldRoute, newRoute in
+                                selectedRide?.route = newRoute
+                                if selectedRoute == oldRoute {
+                                    selectedRoute = newRoute
+                                }
                             }
-                        },
-                        onRouteRenamed: { oldRoute, newRoute in
-                            selectedRide?.route = newRoute
-                            if selectedRoute == oldRoute {
-                                selectedRoute = newRoute
+                        )
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button("← 返回") { selectedRide = nil }
+                                }
                             }
-                        }
-                    )
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("← 返回") { selectedRide = nil }
-                            }
-                        }
-                }
-            } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 20) {
-                        mapSection
-                        StatsSection(rides: selectedRides, route: selectedRoute, month: $statsMonth)
-                        if selectedRoute != nil {
-                            RouteTrendChart(rides: selectedRides)
-                        } else {
-                            MonthlyChartView(rides: selectedRides)
-                        }
-                        RecentRidesSection(rides: selectedRides, route: selectedRoute, showAllRides: $showAllRides, selectedRide: $selectedRide)
                     }
-                    .padding(20)
-                    .id(isDarkMode)
-                }
-                .background(AppTheme.background.ignoresSafeArea())
-                .preferredColorScheme(isDarkMode ? .dark : .light)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(action: { showImport = true }) {
-                            Label("导入", systemImage: "plus.circle.fill")
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 20) {
+                            mapSection
+                            StatsSection(rides: selectedRides, route: selectedRoute, month: $statsMonth)
+                            if selectedRoute != nil {
+                                RouteTrendChart(rides: selectedRides)
+                            } else {
+                                MonthlyChartView(rides: selectedRides)
+                            }
+                            RecentRidesSection(rides: selectedRides, route: selectedRoute, showAllRides: $showAllRides, selectedRide: $selectedRide)
                         }
+                        .padding(20)
+                        .id(appearanceRaw)
                     }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(action: { isDarkMode.toggle() }) {
-                            Label("外观", systemImage: isDarkMode ? "moon.fill" : "sun.max.fill")
+                    .background(AppTheme.background.ignoresSafeArea())
+                    .preferredColorScheme(currentAppearance.colorScheme)
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            Menu {
+                                Button {
+                                    showImport = true
+                                } label: {
+                                    Label("导入 FIT 文件", systemImage: "figure.outdoor.cycle")
+                                }
+                                Button {
+                                    showMaintenanceRecord = true
+                                } label: {
+                                    Label("记录保养", systemImage: "wrench.and.screwdriver.fill")
+                                }
+                            } label: {
+                                Label("添加", systemImage: "plus.circle.fill")
+                            }
+                        }
+                        ToolbarItem(placement: .primaryAction) {
+                            SettingsLink {
+                                Label("设置", systemImage: "gearshape")
+                            }
                         }
                     }
                 }
             }
+            .navigationSplitViewStyle(.balanced)
         }
-        .navigationSplitViewStyle(.balanced)
         .dropDestination(for: URL.self) { urls, _ in
             guard let fitFile = urls.first(where: isFitFile) else { return false }
             droppedFitFile = fitFile
@@ -121,7 +135,7 @@ struct DashboardView: View {
             store.load()
             camera = cameraPosition(for: selectedRoute, store: store)
         }
-        .onChange(of: isDarkMode) { _, _ in applyAppearance() }
+        .onChange(of: appearanceRaw) { _, _ in applyAppearance() }
         .onChange(of: selectedRoute) { _, new in
             statsMonth = nil
             if selectedRide?.route != new {
@@ -146,13 +160,26 @@ struct DashboardView: View {
                     droppedFitFile = nil
                 }
         }
+        .sheet(isPresented: $showMaintenanceRecord) {
+            MaintenanceRecordView()
+        }
         .sheet(isPresented: $showAllRides) {
             RidesListSheet(rides: selectedRides, route: selectedRoute)
         }
     }
 
     func applyAppearance() {
-        NSApp?.appearance = NSAppearance(named: isDarkMode ? .darkAqua : .aqua)
+        switch currentAppearance {
+        case .dark: NSApp?.appearance = NSAppearance(named: .darkAqua)
+        case .light: NSApp?.appearance = NSAppearance(named: .aqua)
+        case .system:
+            NSApp?.appearance = nil
+            UserDefaults.standard.set(NSApp?.effectiveAppearance.name == .darkAqua, forKey: "darkMode")
+        }
+    }
+
+    var currentAppearance: AppearancePreference {
+        AppearancePreference(rawValue: appearanceRaw) ?? .system
     }
 
     func isFitFile(_ url: URL) -> Bool {

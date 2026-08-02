@@ -1,7 +1,13 @@
 import SwiftUI
 
 enum AppTheme {
-    static var isDark: Bool { UserDefaults.standard.object(forKey: "darkMode").flatMap { $0 as? Bool } ?? true }
+    static var isDark: Bool {
+        switch UserDefaults.standard.string(forKey: "appearance") {
+        case AppearancePreference.light.rawValue: return false
+        case AppearancePreference.dark.rawValue: return true
+        default: return UserDefaults.standard.object(forKey: "darkMode") as? Bool ?? false
+        }
+    }
 
     static var background: Color { isDark ? Color(hex: "#14161A") : Color(hex: "#F2F2F7") }
     static var surface: Color { isDark ? Color(hex: "#1E2127") : Color(hex: "#FFFFFF") }

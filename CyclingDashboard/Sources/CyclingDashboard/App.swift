@@ -12,7 +12,16 @@ struct CyclingDashboardApp: App {
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
-        UserDefaults.standard.register(defaults: ["darkMode": NSApp.effectiveAppearance.name == .darkAqua])
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: "appearance") == nil {
+            let legacyAppearance = (defaults.object(forKey: "darkMode") as? Bool).map { $0 ? AppearancePreference.dark.rawValue : AppearancePreference.light.rawValue }
+            defaults.set(legacyAppearance ?? AppearancePreference.system.rawValue, forKey: "appearance")
+        }
+        defaults.register(defaults: [
+            "darkMode": NSApp.effectiveAppearance.name == .darkAqua,
+            "appearance": AppearancePreference.system.rawValue,
+            "showMaintenanceReminders": true
+        ])
     }
 
     var body: some Scene {
@@ -33,6 +42,10 @@ struct CyclingDashboardApp: App {
                 }
         }
         .windowStyle(.automatic)
+        Settings {
+            SettingsView()
+                .environment(store)
+        }
         .commands {
             CommandMenu("骑行") {
                 Button("导入 .fit 文件") {

@@ -10,6 +10,8 @@ final class DataStore {
     var routeOrder: [String] = []
     var coordsCache: [String: [CLLocationCoordinate2D]] = [:]
     var dismissedAutoCoords: [(lat: Double, lng: Double)] = []
+    var maintenanceRules: [MaintenanceRule] = []
+    var maintenancePreferences = MaintenancePreferences()
 
     var projectRoot: URL {
         if let saved = UserDefaults.standard.url(forKey: "projectRoot"), FileManager.default.fileExists(atPath: saved.appendingPathComponent("data").path) {
@@ -43,7 +45,49 @@ final class DataStore {
     var ridesURL: URL { dataURL.appendingPathComponent("rides.json") }
     var locationsURL: URL { dataURL.appendingPathComponent("locations.json") }
     var dismissedAutoURL: URL { dataURL.appendingPathComponent("dismissed_auto.json") }
+    var maintenanceURL: URL { dataURL.appendingPathComponent("maintenance.json") }
     var processedURL: URL { projectRoot.appendingPathComponent("__processed__") }
+
+    var totalDistanceKm: Double {
+        rides.reduce(0) { $0 + $1.distanceKm }
+    }
+
+    var totalRideHours: Double {
+        rides.reduce(0) { $0 + $1.movingTimeMin } / 60
+    }
+
+    var firstRideDate: Date {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        let dates = rides.compactMap { ride in
+            formatter.date(from: "\(ride.date) \(ride.startTime ?? "00:00")")
+        }
+        return dates.min() ?? Date()
+    }
+
+    func rideDate(_ ride: Ride) -> Date? {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter.date(from: "\(ride.date) \(ride.startTime ?? "00:00")")
+    }
+
+    func rideTotals(at date: Date) -> (distanceKm: Double, rideHours: Double) {
+        rides.reduce(into: (distanceKm: 0, rideHours: 0)) { totals, ride in
+            guard let rideDate = rideDate(ride), rideDate <= date else { return }
+            totals.distanceKm += ride.distanceKm
+            totals.rideHours += ride.movingTimeMin / 60
+        }
+    }
+
+    var visibleMaintenanceRules: [MaintenanceRule] {
+        maintenanceRules.filter { $0.enabled && $0.showInDashboard }
+    }
+
+    var dueMaintenanceRules: [MaintenanceRule] {
+        maintenanceRules.filter {
+            $0.isDue(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours)
+        }
+    }
 
     var routes: [String] {
         let counts = Dictionary(grouping: rides, by: { $0.route }).mapValues(\.count)
@@ -63,6 +107,7 @@ final class DataStore {
         loadRides()
         loadLocations()
         loadDismissedAutoCoords()
+        loadMaintenance()
         autoDetectLocations()
     }
 
@@ -126,6 +171,209 @@ final class DataStore {
         } catch {
             print("save locations failed: \(error)")
         }
+    }
+
+    func loadMaintenance() {
+        guard FileManager.default.fileExists(atPath: maintenanceURL.path) else {
+            let defaults = MaintenanceData.defaults(
+                totalDistanceKm: totalDistanceKm,
+                totalRideHours: totalRideHours,
+                baselineDate: firstRideDate
+            )
+            maintenancePreferences = defaults.preferences
+            maintenanceRules = defaults.rules
+            saveMaintenance()
+            return
+        }
+        do {
+            let data = try Data(contentsOf: maintenanceURL)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let decoded = try decoder.decode(MaintenanceData.self, from: data)
+            maintenancePreferences = decoded.preferences
+            maintenanceRules = decoded.version < 2
+                ? migrateLegacyMaintenanceRules(decoded.rules)
+                : decoded.rules
+            if maintenanceRules.isEmpty {
+                maintenanceRules = MaintenanceData.defaults(
+                    totalDistanceKm: totalDistanceKm,
+                    totalRideHours: totalRideHours,
+                    baselineDate: firstRideDate
+                ).rules
+            }
+            for idx in maintenanceRules.indices where !maintenanceRules[idx].hasRecordedCompletion {
+                maintenanceRules[idx].lastCompletedAt = firstRideDate
+                maintenanceRules[idx].lastCompletedDistanceKm = 0
+                maintenanceRules[idx].lastCompletedHours = 0
+            }
+            syncChainLubeInterval()
+            if decoded.version < 2 {
+                saveMaintenance()
+            }
+        } catch {
+            print("load maintenance failed: \(error)")
+        }
+    }
+
+    func migrateLegacyMaintenanceRules(_ legacyRules: [MaintenanceRule]) -> [MaintenanceRule] {
+        let defaults = MaintenanceData.defaults(
+            totalDistanceKm: totalDistanceKm,
+            totalRideHours: totalRideHours,
+            baselineDate: firstRideDate
+        )
+        var migrated = defaults.rules
+
+        func mostRecent(_ ids: Set<String>) -> MaintenanceRule? {
+            let candidates = legacyRules.filter { ids.contains($0.id) }
+            return candidates
+                .filter(\.hasRecordedCompletion)
+                .max { ($0.lastCompletedAt ?? .distantPast) < ($1.lastCompletedAt ?? .distantPast) }
+                ?? candidates.first
+        }
+
+        func transfer(_ source: MaintenanceRule?, to index: Int) {
+            guard let source else { return }
+            migrated[index].lastCompletedAt = source.lastCompletedAt
+            migrated[index].lastCompletedDistanceKm = source.lastCompletedDistanceKm
+            migrated[index].lastCompletedHours = source.lastCompletedHours
+            migrated[index].hasRecordedCompletion = source.hasRecordedCompletion
+            migrated[index].enabled = source.enabled
+            migrated[index].showInDashboard = source.showInDashboard
+        }
+
+        if let dailyIndex = migrated.firstIndex(where: { $0.id == "chain_lube" }) {
+            transfer(mostRecent(["chain_lube"]), to: dailyIndex)
+        }
+        if let minorIndex = migrated.firstIndex(where: { $0.id == "minor_service" }) {
+            transfer(mostRecent(["minor_service", "bike_cleaning", "chain_wear", "safety_check", "tubeless_sealant"]), to: minorIndex)
+        }
+        if let majorIndex = migrated.firstIndex(where: { $0.id == "major_service" }) {
+            transfer(mostRecent(["major_service"]), to: majorIndex)
+        }
+        return migrated
+    }
+
+    func saveMaintenance() {
+        do {
+            try FileManager.default.createDirectory(at: dataURL, withIntermediateDirectories: true)
+            let payload = MaintenanceData(preferences: maintenancePreferences, rules: maintenanceRules)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(payload)
+            try data.write(to: maintenanceURL, options: .atomic)
+        } catch {
+            print("save maintenance failed: \(error)")
+        }
+    }
+
+    func setChainLubeType(_ type: ChainLubeType) {
+        maintenancePreferences.chainLubeType = type
+        syncChainLubeInterval()
+        saveMaintenance()
+    }
+
+    func chainLubeInterval(for type: ChainLubeType? = nil) -> Double {
+        switch type ?? maintenancePreferences.chainLubeType {
+        case .dry: return maintenancePreferences.dryChainIntervalKm
+        case .wet: return maintenancePreferences.wetChainIntervalKm
+        case .wax: return maintenancePreferences.waxChainIntervalKm
+        }
+    }
+
+    func updateChainLubeInterval(_ intervalKm: Double) {
+        let interval = max(10, intervalKm)
+        switch maintenancePreferences.chainLubeType {
+        case .dry: maintenancePreferences.dryChainIntervalKm = interval
+        case .wet: maintenancePreferences.wetChainIntervalKm = interval
+        case .wax: maintenancePreferences.waxChainIntervalKm = interval
+        }
+        if let idx = maintenanceRules.firstIndex(where: { $0.id == "chain_lube" }) {
+            maintenanceRules[idx].intervalKm = interval
+        }
+        saveMaintenance()
+    }
+
+    func syncChainLubeInterval() {
+        let interval = chainLubeInterval()
+        if let idx = maintenanceRules.firstIndex(where: { $0.id == "chain_lube" }) {
+            maintenanceRules[idx].intervalKm = interval
+        }
+    }
+
+    func updateMaintenanceRule(_ rule: MaintenanceRule) {
+        guard let idx = maintenanceRules.firstIndex(where: { $0.id == rule.id }) else { return }
+        maintenanceRules[idx] = rule
+        if rule.id == "chain_lube", let intervalKm = rule.intervalKm {
+            updateChainLubeInterval(intervalKm)
+        } else {
+            saveMaintenance()
+        }
+    }
+
+    func completeMaintenance(id: String, at date: Date = Date()) {
+        guard let idx = maintenanceRules.firstIndex(where: { $0.id == id }) else { return }
+        let totals = rideTotals(at: date)
+        maintenanceRules[idx].lastCompletedAt = date
+        maintenanceRules[idx].lastCompletedDistanceKm = totals.distanceKm
+        maintenanceRules[idx].lastCompletedHours = totals.rideHours
+        maintenanceRules[idx].hasRecordedCompletion = true
+        saveMaintenance()
+    }
+
+    func recordMaintenance(id: String, at date: Date = Date()) {
+        completeMaintenance(id: id, at: date)
+    }
+
+    func updateMaintenanceDate(id: String, date: Date) {
+        guard let idx = maintenanceRules.firstIndex(where: { $0.id == id }) else { return }
+        let totals = rideTotals(at: date)
+        maintenanceRules[idx].lastCompletedAt = date
+        maintenanceRules[idx].lastCompletedDistanceKm = totals.distanceKm
+        maintenanceRules[idx].lastCompletedHours = totals.rideHours
+        saveMaintenance()
+    }
+
+    func resetMaintenanceRule(id: String) {
+        completeMaintenance(id: id)
+    }
+
+    func resetMaintenanceDefaults() {
+        let defaults = MaintenanceData.defaults(
+            totalDistanceKm: totalDistanceKm,
+            totalRideHours: totalRideHours,
+            baselineDate: firstRideDate
+        )
+        maintenancePreferences = defaults.preferences
+        maintenanceRules = defaults.rules
+        saveMaintenance()
+    }
+
+    func addCustomMaintenanceRule() {
+        let id = "custom_\(Int(Date().timeIntervalSince1970))"
+        maintenanceRules.append(
+            MaintenanceRule(
+                id: id,
+                title: "自定义保养项目",
+                category: "自定义",
+                icon: "slider.horizontal.3",
+                note: "按你的车辆和骑行习惯设置提醒周期。",
+                intervalKm: 500,
+                intervalDays: nil,
+                intervalHours: nil,
+                lastCompletedAt: firstRideDate,
+                lastCompletedDistanceKm: 0,
+                lastCompletedHours: 0,
+                enabled: true,
+                isBuiltIn: false
+            )
+        )
+        saveMaintenance()
+    }
+
+    func removeMaintenanceRule(id: String) {
+        guard let rule = maintenanceRules.first(where: { $0.id == id }), !rule.isBuiltIn else { return }
+        maintenanceRules.removeAll { $0.id == id }
+        saveMaintenance()
     }
 
     func loadDismissedAutoCoords() {
