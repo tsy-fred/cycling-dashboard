@@ -3,6 +3,7 @@ import MapKit
 
 struct DashboardView: View {
     @Environment(DataStore.self) var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance") private var appearanceRaw = AppearancePreference.system.rawValue
     @State private var selectedRoute: String? = nil
     @State private var selectedRide: Ride? = nil
@@ -14,6 +15,8 @@ struct DashboardView: View {
     @State private var mapStyle: MapStyleType = .standard
     @State private var droppedFitFile: URL? = nil
     @State private var isDropTargeted = false
+    @State private var showAIPanel = false
+    @State private var aiPrimaryRide: Ride? = nil
 
     var selectedRides: [Ride] {
         if let route = selectedRoute {
@@ -24,9 +27,10 @@ struct DashboardView: View {
 
     var body: some View {
         ZStack {
-            NavigationSplitView {
-                SidebarView(selectedRoute: $selectedRoute)
-            } detail: {
+            HStack(spacing: 0) {
+                NavigationSplitView {
+                    SidebarView(selectedRoute: $selectedRoute)
+                } detail: {
                 if let ride = selectedRide {
                     NavigationStack {
                         RideDetailView(
@@ -43,6 +47,9 @@ struct DashboardView: View {
                                 if selectedRoute == oldRoute {
                                     selectedRoute = newRoute
                                 }
+                            },
+                            onAnalyze: { ride in
+                                openAIPanel(for: ride)
                             }
                         )
                             .toolbar {
@@ -70,6 +77,14 @@ struct DashboardView: View {
                     .preferredColorScheme(currentAppearance.colorScheme)
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {
+                            Button {
+                                openAIPanel(for: nil)
+                            } label: {
+                                Label("AI 分析", systemImage: "sparkles")
+                            }
+                            .foregroundStyle(AppTheme.secondary)
+                        }
+                        ToolbarItem(placement: .primaryAction) {
                             Menu {
                                 Button {
                                     showImport = true
@@ -92,9 +107,30 @@ struct DashboardView: View {
                         }
                     }
                 }
+                }
+                .navigationSplitViewStyle(.balanced)
+
+                if showAIPanel {
+                    AIAnalysisView(primaryRide: $aiPrimaryRide) {
+                        showAIPanel = false
+                    }
+                    .frame(width: 410)
+                    .frame(maxHeight: .infinity)
+                    .background(AppTheme.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(AppTheme.border.opacity(0.75), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(AppTheme.isDark ? 0.38 : 0.16), radius: 24, x: 0, y: 10)
+                    .padding(12)
+                    .frame(width: 434)
+                    .background(AppTheme.background)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
-            .navigationSplitViewStyle(.balanced)
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: showAIPanel)
         .dropDestination(for: URL.self) { urls, _ in
             guard let fitFile = urls.first(where: isFitFile) else { return false }
             droppedFitFile = fitFile
@@ -196,6 +232,13 @@ struct DashboardView: View {
         store.setProjectRoot(url: url)
         store.load()
         camera = cameraPosition(for: selectedRoute, store: store)
+    }
+
+    func openAIPanel(for ride: Ride?) {
+        if let ride {
+            aiPrimaryRide = ride
+        }
+        showAIPanel = true
     }
 
     var mapSection: some View {

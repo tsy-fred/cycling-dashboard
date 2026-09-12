@@ -23,6 +23,8 @@ struct SettingsView: View {
                 .tabItem { Label("通用", systemImage: "gearshape") }
             maintenanceTab
                 .tabItem { Label("保养提醒", systemImage: "wrench.and.screwdriver.fill") }
+            AISettingsView()
+                .tabItem { Label("AI", systemImage: "sparkles") }
             dataTab
                 .tabItem { Label("数据", systemImage: "externaldrive") }
         }

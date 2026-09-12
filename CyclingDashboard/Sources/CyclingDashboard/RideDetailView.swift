@@ -1,21 +1,27 @@
 import SwiftUI
+import AppKit
 
 struct RideDetailView: View {
     @Environment(DataStore.self) var store
     @State var ride: Ride
     var onDelete: (() -> Void)?
     var onRouteRenamed: ((_ oldRoute: String, _ newRoute: String) -> Void)?
+    var onAnalyze: ((Ride) -> Void)?
     @Environment(\.dismiss) var dismiss
     @State private var showShare = false
     @State private var showDeleteConfirm = false
     @State private var showRename = false
     @State private var showSegmentEditor = false
     @State private var newRouteName = ""
+    @State private var noteToDelete: RideAINote?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                if !savedAINotes.isEmpty {
+                    aiNotesSection
+                }
                 statsGrid
                 hrZonesView
                 RideMapView(ride: ride)
@@ -29,6 +35,16 @@ struct RideDetailView: View {
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(ride.route.isEmpty ? "骑行详情" : ride.route)
         .toolbar {
+            if let onAnalyze {
+                ToolbarItem {
+                    Button {
+                        onAnalyze(ride)
+                    } label: {
+                        Label("AI 分析", systemImage: "sparkles")
+                    }
+                    .foregroundStyle(AppTheme.secondary)
+                }
+            }
             ToolbarItem {
                 Button("绕圈") {
                     showSegmentEditor = true
@@ -90,6 +106,20 @@ struct RideDetailView: View {
         } message: {
             Text("\(ride.date) · \(ride.route.isEmpty ? "未命名" : ride.route)，将从 rides.json 移除")
         }
+        .alert("删除这条 AI 笔记？", isPresented: Binding(
+            get: { noteToDelete != nil },
+            set: { if !$0 { noteToDelete = nil } }
+        )) {
+            Button("取消", role: .cancel) { noteToDelete = nil }
+            Button("删除", role: .destructive) {
+                if let noteToDelete {
+                    store.removeAINote(rideID: ride.id, noteID: noteToDelete.id)
+                }
+                noteToDelete = nil
+            }
+        } message: {
+            Text("笔记将从这条骑行记录中移除。")
+        }
     }
 
     var header: some View {
@@ -107,6 +137,75 @@ struct RideDetailView: View {
             }
             .font(.subheadline)
         }
+    }
+
+    private var savedAINotes: [RideAINote] {
+        store.rides.first(where: { $0.id == ride.id })?.aiNotes ?? ride.aiNotes
+    }
+
+    private var aiNotesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("AI 骑行笔记", systemImage: "bookmark.fill")
+                    .font(.sectionTitle)
+                    .foregroundStyle(AppTheme.text)
+                Spacer()
+                Text("\(savedAINotes.count) 条")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textMuted)
+            }
+
+            ForEach(Array(savedAINotes.enumerated()), id: \.element.id) { index, note in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(note.content)
+                        .foregroundStyle(AppTheme.text)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack(spacing: 12) {
+                        Text(noteDate(note.createdAt))
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textMuted)
+                        if !note.comparisonRideIDs.isEmpty {
+                            Text("含 \(note.comparisonRideIDs.count) 条对比")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            copyNote(note)
+                        } label: {
+                            Label("复制", systemImage: "doc.on.doc")
+                        }
+                        Button(role: .destructive) {
+                            noteToDelete = note
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                }
+                .padding(12)
+                .background(AppTheme.surfaceHover)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                if index < savedAINotes.count - 1 { Divider() }
+            }
+        }
+        .padding(16)
+        .cardStyle()
+    }
+
+    private func copyNote(_ note: RideAINote) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(note.content, forType: .string)
+    }
+
+    private func noteDate(_ value: String) -> String {
+        guard let date = ISO8601DateFormatter().date(from: value) else { return value }
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     var statsGrid: some View {
@@ -186,4 +285,3 @@ struct RideDetailView: View {
         }
     }
 }
-
