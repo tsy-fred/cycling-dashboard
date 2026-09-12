@@ -22,7 +22,6 @@ struct RideDetailView: View {
                     .frame(height: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 ChartsView(ride: ride)
-                    .frame(height: 420)
             }
             .padding(20)
         }
@@ -186,4 +185,3 @@ struct RideDetailView: View {
         }
     }
 }
-

@@ -7,12 +7,11 @@ struct DashboardView: View {
     @State private var selectedRoute: String? = nil
     @State private var selectedRide: Ride? = nil
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion())
-    @State private var showImport = false
+    @State private var importRequest: ImportRequest?
     @State private var showMaintenanceRecord = false
     @State private var showAllRides = false
     @State private var statsMonth: String? = nil
     @State private var mapStyle: MapStyleType = .standard
-    @State private var droppedFitFile: URL? = nil
     @State private var isDropTargeted = false
 
     var selectedRides: [Ride] {
@@ -72,7 +71,7 @@ struct DashboardView: View {
                         ToolbarItem(placement: .primaryAction) {
                             Menu {
                                 Button {
-                                    showImport = true
+                                    importRequest = ImportRequest()
                                 } label: {
                                     Label("导入 FIT 文件", systemImage: "figure.outdoor.cycle")
                                 }
@@ -85,20 +84,21 @@ struct DashboardView: View {
                                 Label("添加", systemImage: "plus.circle.fill")
                             }
                         }
-                        ToolbarItem(placement: .primaryAction) {
-                            SettingsLink {
-                                Label("设置", systemImage: "gearshape")
-                            }
-                        }
                     }
                 }
             }
             .navigationSplitViewStyle(.balanced)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    SettingsLink {
+                        Label("设置", systemImage: "gearshape")
+                    }
+                }
+            }
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let fitFile = urls.first(where: isFitFile) else { return false }
-            droppedFitFile = fitFile
-            showImport = true
+            importRequest = ImportRequest(file: fitFile)
             return true
         } isTargeted: { targeted in
             withAnimation(.easeInOut(duration: 0.15)) {
@@ -149,16 +149,14 @@ struct DashboardView: View {
             camera = cameraPosition(for: selectedRoute, store: store)
         }
         .onReceive(NotificationCenter.default.publisher(for: .importFit)) { _ in
-            showImport = true
+            importRequest = ImportRequest()
         }
         .onReceive(NotificationCenter.default.publisher(for: .selectProjectRoot)) { _ in
             selectProjectRoot()
         }
-        .sheet(isPresented: $showImport) {
-            ImportView(initialFile: droppedFitFile)
-                .onDisappear {
-                    droppedFitFile = nil
-                }
+        .sheet(item: $importRequest) { request in
+            ImportView(initialFile: request.file)
+                .id(request.id)
         }
         .sheet(isPresented: $showMaintenanceRecord) {
             MaintenanceRecordView()
@@ -229,4 +227,9 @@ struct DashboardView: View {
     var mapSubtitle: String {
         "\(selectedRides.count) 次骑行 · \(String(format: "%.1f", selectedRides.reduce(0) { $0 + $1.distanceKm })) km"
     }
+}
+
+private struct ImportRequest: Identifiable {
+    let id = UUID()
+    var file: URL? = nil
 }

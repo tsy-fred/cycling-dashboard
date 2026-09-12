@@ -2,42 +2,38 @@ import SwiftUI
 import Charts
 
 struct ChartsView: View {
-    var ride: Ride
+    let ride: Ride
+    private let dists: [Double]
+    private let data: [ChartPoint]
 
-    var sampled: [TrackPoint] {
-        sampleTrackPoints(ride.trackPoints, target: 120)
+    init(ride: Ride) {
+        self.ride = ride
+        let distances = cumulativeDistances(ride.trackPoints)
+        dists = distances
+        let count = ride.trackPoints.count
+        let sampleCount = min(count, 120)
+        data = (0..<sampleCount).map { sample in
+            let i = sampleCount > 1
+                ? Int((Double(sample) * Double(count - 1) / Double(sampleCount - 1)).rounded())
+                : 0
+            let pt = ride.trackPoints[i]
+            return ChartPoint(index: i, distance: distances[i], speed: pt.speed,
+                              hr: pt.hr, alt: pt.alt, cadence: pt.cadence ?? 0)
+        }
     }
 
-    var dists: [Double] {
-        cumulativeDistances(sampled)
-    }
-
-    // 圈分隔线对应的距离(km): loop_segment 按圈数均分, 映射到采样点后取距离
+    // 圈边界仍按轨迹索引估算，距离直接取完整轨迹，避免抽样偏移。
     var lapBoundaryDists: [Double] {
         guard let seg = ride.loopSegment, seg.laps > 1,
-              !ride.trackPoints.isEmpty, !sampled.isEmpty else { return [] }
-        let step = max(1, ride.trackPoints.count / 120)
+              !ride.trackPoints.isEmpty else { return [] }
         let lapLen = Double(seg.endIdx - seg.startIdx) / Double(seg.laps)
         var out: [Double] = []
         for k in 1..<seg.laps {
             let origIdx = seg.startIdx + Int((Double(k) * lapLen).rounded())
-            let si = min(max(0, origIdx / step), sampled.count - 1)
-            out.append(dists[si])
+            let i = min(max(0, origIdx), dists.count - 1)
+            out.append(dists[i])
         }
         return out
-    }
-
-    var data: [ChartPoint] {
-        sampled.enumerated().map { i, pt in
-            ChartPoint(
-                index: i,
-                distance: dists[safe: i] ?? 0,
-                speed: pt.speed,
-                hr: pt.hr,
-                alt: pt.alt,
-                cadence: pt.cadence ?? 0
-            )
-        }
     }
 
     var body: some View {
@@ -64,19 +60,23 @@ struct ChartsView: View {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(AppTheme.textMuted)
-            Chart(data) { pt in
-                LineMark(
-                    x: .value("距离", pt.distance),
-                    y: .value(title, valueAt(pt, title: title))
-                )
-                .foregroundStyle(color)
-                .interpolationMethod(.catmullRom)
+            Chart {
+                ForEach(data) { pt in
+                    LineMark(
+                        x: .value("距离", pt.distance),
+                        y: .value(title, valueAt(pt, title: title))
+                    )
+                    .foregroundStyle(color)
+                    .interpolationMethod(.catmullRom)
+                }
                 ForEach(lapBoundaryDists, id: \.self) { d in
                     RuleMark(x: .value("圈", d))
                         .foregroundStyle(AppTheme.textMuted.opacity(0.5))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 }
             }
+            .chartXScale(domain: 0...max(dists.last ?? 0, 0.001))
+            .chartXAxisLabel("距离（km）")
             .chartXAxis {
                 AxisMarks(position: .bottom, values: .automatic) { _ in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))

@@ -21,7 +21,7 @@ struct ImportView: View {
     @State private var customName = ""
 
     @State private var matchedRoute: String? = nil
-    @State private var isReversed = false
+    @State private var activeRequestID: UUID?
     @State private var isDropTargeted = false
 
     init(initialFile: URL? = nil) {
@@ -95,7 +95,7 @@ struct ImportView: View {
                     .foregroundStyle(AppTheme.text)
                 Spacer()
                 if parsed != nil {
-                    Button(matchedRoute != nil ? "导入" : "导入") { confirmImport() }
+                    Button("导入") { confirmImport() }
                         .keyboardShortcut(.defaultAction)
                         .buttonStyle(.borderedProminent)
                         .tint(AppTheme.primary)
@@ -140,6 +140,7 @@ struct ImportView: View {
                 parseFile(initialFile)
             }
         }
+        .onDisappear { activeRequestID = nil }
     }
 
     func rideSummary(_ p: ParsedRide) -> some View {
@@ -189,11 +190,10 @@ struct ImportView: View {
                         .textFieldStyle(.roundedBorder)
                 }
             }
-            .onAppear { prefillNames() }
         }
     }
 
-    func prefillNames() {
+    func prefillNames(requestID: UUID) {
         guard let p = parsed else { return }
         let isLoop = haversineKm(lat1: p.startLat ?? 0, lng1: p.startLng ?? 0, lat2: p.endLat ?? 0, lng2: p.endLng ?? 0) < 1.0
         let knownLocations = store.locations
@@ -202,7 +202,10 @@ struct ImportView: View {
             if let lat = p.startLat, let lng = p.startLng {
                 Task {
                     let hint = await locationHint(lat: lat, lng: lng, knownLocations: knownLocations)
-                    await MainActor.run { loopName = hint ?? String(format: "%.4f, %.4f", lat, lng) }
+                    await MainActor.run {
+                        guard activeRequestID == requestID, loopName.isEmpty else { return }
+                        loopName = hint ?? String(format: "%.4f, %.4f", lat, lng)
+                    }
                 }
             }
         } else {
@@ -212,13 +215,19 @@ struct ImportView: View {
             if let (lat, lng) = sn {
                 Task {
                     let hint = await locationHint(lat: lat, lng: lng, knownLocations: knownLocations)
-                    await MainActor.run { startName = hint ?? String(format: "%.4f, %.4f", lat, lng) }
+                    await MainActor.run {
+                        guard activeRequestID == requestID, startName.isEmpty else { return }
+                        startName = hint ?? String(format: "%.4f, %.4f", lat, lng)
+                    }
                 }
             }
             if let (lat, lng) = en {
                 Task {
                     let hint = await locationHint(lat: lat, lng: lng, knownLocations: knownLocations)
-                    await MainActor.run { endName = hint ?? String(format: "%.4f, %.4f", lat, lng) }
+                    await MainActor.run {
+                        guard activeRequestID == requestID, endName.isEmpty else { return }
+                        endName = hint ?? String(format: "%.4f, %.4f", lat, lng)
+                    }
                 }
             }
         }
@@ -234,15 +243,24 @@ struct ImportView: View {
     }
 
     func parseFile(_ url: URL) {
+        let requestID = UUID()
+        activeRequestID = requestID
         selectedFile = url
         isParsing = true
         errorMsg = ""
         matchedRoute = nil
         parsed = nil
+        namingMode = 0
+        startName = ""
+        endName = ""
+        pathName = ""
+        loopName = ""
+        customName = ""
 
         Task {
             let parser = FitParser(projectRoot: store.projectRoot)
             if var result = await parser.parse(fitPath: url) {
+                guard activeRequestID == requestID else { return }
                 if result.loopSegment == nil {
                     result.loopSegment = detectLoopSegment(result.trackPoints)
                 }
@@ -252,15 +270,18 @@ struct ImportView: View {
                     trackPoints: result.trackPoints, distanceKm: result.distanceKm
                 )
                 await MainActor.run {
+                    guard activeRequestID == requestID else { return }
                     parsed = result
                     if let (route, rev) = match {
                         matchedRoute = rev ? store.reverseRouteName(route) : route
-                        isReversed = rev
+                    } else {
+                        prefillNames(requestID: requestID)
                     }
                     isParsing = false
                 }
             } else {
                 await MainActor.run {
+                    guard activeRequestID == requestID else { return }
                     errorMsg = "解析失败，请检查 .fit 文件或 fitparse 是否已安装。"
                     isParsing = false
                 }
@@ -278,6 +299,7 @@ struct ImportView: View {
             errorMsg = "这条骑行已存在，未重复导入。"
             parsed = nil
             selectedFile = nil
+            activeRequestID = nil
             return
         }
         p.route = routeName

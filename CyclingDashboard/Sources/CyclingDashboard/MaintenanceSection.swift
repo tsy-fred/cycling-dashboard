@@ -21,12 +21,6 @@ struct MaintenanceSection: View {
                             .font(.cardLabel)
                             .foregroundStyle(AppTheme.textMuted)
                     }
-                    SettingsLink {
-                        Image(systemName: "gearshape")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(AppTheme.textMuted)
-                    .help("打开保养设置")
                 }
 
                 if store.visibleMaintenanceRules.isEmpty {
@@ -150,11 +144,6 @@ struct SidebarMaintenanceSection: View {
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(AppTheme.danger)
                     }
-                    SettingsLink {
-                        Image(systemName: "gearshape")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(AppTheme.textMuted)
                 }
 
                 ForEach(rules) { rule in
