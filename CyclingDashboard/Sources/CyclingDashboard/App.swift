@@ -20,7 +20,11 @@ struct CyclingDashboardApp: App {
         defaults.register(defaults: [
             "darkMode": NSApp.effectiveAppearance.name == .darkAqua,
             "appearance": AppearancePreference.system.rawValue,
-            "showMaintenanceReminders": true
+            "showMaintenanceReminders": true,
+            "ai.provider": AIProvider.openAI.rawValue,
+            "ai.baseURL": AIProvider.openAI.defaultBaseURL,
+            "ai.model": AIProvider.openAI.defaultModel,
+            "ai.includeLocation": true,
         ])
     }
 
@@ -28,7 +32,7 @@ struct CyclingDashboardApp: App {
         WindowGroup {
             DashboardView()
                 .environment(store)
-                .frame(minWidth: 1000, minHeight: 760)
+                .frame(minWidth: 1080, minHeight: 760)
                 .alert("清空所有数据？", isPresented: $showClearConfirm) {
                     Button("取消", role: .cancel) {}
                     Button("清空", role: .destructive) { store.clearAll() }

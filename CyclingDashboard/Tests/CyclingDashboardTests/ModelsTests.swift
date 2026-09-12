@@ -26,6 +26,7 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(ride.manualLaps, 0)
         XCTAssertEqual(ride.trackPoints, [])
         XCTAssertNil(ride.loopSegment)
+        XCTAssertEqual(ride.aiNotes, [])
     }
 
     func testRideEncodingUsesSharedSnakeCaseKeys() throws {
@@ -35,5 +36,24 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(json["manual_laps"] as? Int, 3)
         XCTAssertNotNil(json["track_points"])
         XCTAssertNil(json["manualLaps"])
+    }
+
+    func testRideAINotesRoundTrip() throws {
+        let note = RideAINote(
+            id: "note-1",
+            createdAt: "2026-08-10T08:00:00Z",
+            content: "总体评价：节奏稳定。",
+            comparisonRideIDs: ["ride-2"]
+        )
+        var ride = makeRide()
+        ride.aiNotes = [note]
+
+        let data = try JSONEncoder().encode(ride)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let decoded = try JSONDecoder().decode(Ride.self, from: data)
+
+        XCTAssertNotNil(json["ai_notes"])
+        XCTAssertNil(json["aiNotes"])
+        XCTAssertEqual(decoded.aiNotes, [note])
     }
 }

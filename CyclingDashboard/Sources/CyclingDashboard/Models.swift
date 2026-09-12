@@ -68,6 +68,19 @@ struct LoopSegment: Codable, Hashable {
     }
 }
 
+struct RideAINote: Codable, Identifiable, Hashable {
+    var id: String
+    var createdAt: String
+    var content: String
+    var comparisonRideIDs: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case id, content
+        case createdAt = "created_at"
+        case comparisonRideIDs = "comparison_ride_ids"
+    }
+}
+
 struct Ride: Codable, Identifiable, Hashable {
     var id: String
     var filename: String
@@ -98,6 +111,7 @@ struct Ride: Codable, Identifiable, Hashable {
     var endLat: Double?
     var endLng: Double?
     var loopSegment: LoopSegment?
+    var aiNotes: [RideAINote]
 
     enum CodingKeys: String, CodingKey {
         case id, filename, route, date
@@ -126,6 +140,7 @@ struct Ride: Codable, Identifiable, Hashable {
         case endLat = "end_lat"
         case endLng = "end_lng"
         case loopSegment = "loop_segment"
+        case aiNotes = "ai_notes"
     }
 
     init(from decoder: Decoder) throws {
@@ -159,9 +174,10 @@ struct Ride: Codable, Identifiable, Hashable {
         endLat = try c.decodeIfPresent(Double.self, forKey: .endLat)
         endLng = try c.decodeIfPresent(Double.self, forKey: .endLng)
         loopSegment = try c.decodeIfPresent(LoopSegment.self, forKey: .loopSegment)
+        aiNotes = try c.decodeIfPresent([RideAINote].self, forKey: .aiNotes) ?? []
     }
 
-    init(id: String, filename: String, route: String, date: String, startTime: String?, endTime: String?, distanceKm: Double, avgSpeedKmh: Double, maxSpeedKmh: Double, avgHr: Double, maxHr: Double, calories: Double, elevGainM: Double, minAltM: Double, maxAltM: Double, movingTimeMin: Double, numLaps: Double, manualLaps: Int, notes: String, hrZones: HRZones, hasCadence: Bool, avgCadence: Double, maxCadence: Double, trackPoints: [TrackPoint], startLat: Double?, startLng: Double?, endLat: Double?, endLng: Double?, loopSegment: LoopSegment?) {
+    init(id: String, filename: String, route: String, date: String, startTime: String?, endTime: String?, distanceKm: Double, avgSpeedKmh: Double, maxSpeedKmh: Double, avgHr: Double, maxHr: Double, calories: Double, elevGainM: Double, minAltM: Double, maxAltM: Double, movingTimeMin: Double, numLaps: Double, manualLaps: Int, notes: String, hrZones: HRZones, hasCadence: Bool, avgCadence: Double, maxCadence: Double, trackPoints: [TrackPoint], startLat: Double?, startLng: Double?, endLat: Double?, endLng: Double?, loopSegment: LoopSegment?, aiNotes: [RideAINote] = []) {
         self.id = id
         self.filename = filename
         self.route = route
@@ -191,6 +207,7 @@ struct Ride: Codable, Identifiable, Hashable {
         self.endLat = endLat
         self.endLng = endLng
         self.loopSegment = loopSegment
+        self.aiNotes = aiNotes
     }
 }
 

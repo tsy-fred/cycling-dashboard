@@ -457,6 +457,26 @@ final class DataStore {
         saveRides()
     }
 
+    @discardableResult
+    func addAINote(rideID: String, content: String, comparisonRideIDs: [String]) -> RideAINote? {
+        guard let idx = rides.firstIndex(where: { $0.id == rideID }) else { return nil }
+        let note = RideAINote(
+            id: UUID().uuidString,
+            createdAt: ISO8601DateFormatter().string(from: Date()),
+            content: content,
+            comparisonRideIDs: comparisonRideIDs
+        )
+        rides[idx].aiNotes.insert(note, at: 0)
+        saveRides()
+        return note
+    }
+
+    func removeAINote(rideID: String, noteID: String) {
+        guard let idx = rides.firstIndex(where: { $0.id == rideID }) else { return }
+        rides[idx].aiNotes.removeAll { $0.id == noteID }
+        saveRides()
+    }
+
     func addLocation(name: String, lat: Double, lng: Double, radiusKm: Double = 0.5, isAuto: Bool = false) {
         let id = "loc_\(Date().timeIntervalSince1970)_\(Int.random(in: 1000..<9999))"
         locations.append(Location(id: id, name: name, lat: lat, lng: lng, manual: !isAuto, radiusKm: radiusKm, isAuto: isAuto))
