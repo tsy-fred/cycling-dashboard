@@ -5,6 +5,7 @@ import MapKit
 @Observable
 final class DataStore {
     var rides: [Ride] = []
+    var loadRevision = 0
     var locations: [Location] = []
     var routeColors: [String: String] = [:]
     var routeOrder: [String] = []
@@ -37,7 +38,16 @@ final class DataStore {
     }
 
     func setProjectRoot(url: URL) {
+        try? FileManager.default.createDirectory(at: url.appendingPathComponent("data"), withIntermediateDirectories: true)
         UserDefaults.standard.set(url, forKey: "projectRoot")
+        rides = []
+        locations = []
+        routeColors = [:]
+        routeOrder = []
+        coordsCache = [:]
+        dismissedAutoCoords = []
+        maintenanceRules = []
+        maintenancePreferences = MaintenancePreferences()
         load()
     }
 
@@ -109,10 +119,17 @@ final class DataStore {
         loadDismissedAutoCoords()
         loadMaintenance()
         autoDetectLocations()
+        loadRevision += 1
     }
 
     func loadRides() {
-        guard FileManager.default.fileExists(atPath: ridesURL.path) else { return }
+        guard FileManager.default.fileExists(atPath: ridesURL.path) else {
+            rides = []
+            routeColors = [:]
+            routeOrder = []
+            coordsCache = [:]
+            return
+        }
         do {
             let data = try Data(contentsOf: ridesURL)
             let decoded = try JSONDecoder().decode(RidesData.self, from: data)
@@ -137,7 +154,10 @@ final class DataStore {
     }
 
     func loadLocations() {
-        guard FileManager.default.fileExists(atPath: locationsURL.path) else { return }
+        guard FileManager.default.fileExists(atPath: locationsURL.path) else {
+            locations = []
+            return
+        }
         do {
             let data = try Data(contentsOf: locationsURL)
             locations = try JSONDecoder().decode([Location].self, from: data)
@@ -377,7 +397,10 @@ final class DataStore {
     }
 
     func loadDismissedAutoCoords() {
-        guard FileManager.default.fileExists(atPath: dismissedAutoURL.path) else { return }
+        guard FileManager.default.fileExists(atPath: dismissedAutoURL.path) else {
+            dismissedAutoCoords = []
+            return
+        }
         do {
             let data = try Data(contentsOf: dismissedAutoURL)
             let coords = try JSONDecoder().decode([[Double]].self, from: data)
@@ -619,6 +642,7 @@ final class DataStore {
         routeOrder = []
         coordsCache = [:]
         saveRides()
+        saveLocations()
     }
 
     func importFitResult(_ parsed: ParsedRide) {

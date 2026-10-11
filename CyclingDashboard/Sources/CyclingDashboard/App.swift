@@ -37,7 +37,7 @@ struct CyclingDashboardApp: App {
                     Button("取消", role: .cancel) {}
                     Button("清空", role: .destructive) { store.clearAll() }
                 } message: {
-                    Text("\(store.rides.count) 条骑行记录将从 rides.json 移除，不可撤销")
+                    Text("\(store.rides.count) 条骑行记录和 \(store.locations.count) 个地标将被移除，不可撤销")
                 }
                 .alert("Obsidian 同步", isPresented: $showSyncResult) {
                     Button("好", role: .cancel) {}

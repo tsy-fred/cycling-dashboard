@@ -157,8 +157,8 @@ def parse_fit(filepath):
     # Endpoint: use last record with position
     end_lat, end_lng = None, None
     for r in reversed(records):
-        lat = r.get('position_lat') or r.get('lat')
-        lng = r.get('position_long') or r.get('long')
+        lat = try_field(r, 'position_lat', 'lat')
+        lng = try_field(r, 'position_long', 'long')
         if lat is not None and lng is not None:
             end_lat = semicircles_to_deg(lat)
             end_lng = semicircles_to_deg(lng)
@@ -167,16 +167,20 @@ def parse_fit(filepath):
     # ── Altitude ──
     altitudes = []
     for r in records:
-        alt = r.get('enhanced_altitude') or r.get('altitude')
+        alt = try_field(r, 'enhanced_altitude', 'altitude')
         if alt is not None:
             altitudes.append(alt)
 
     if altitudes:
         min_alt = min(altitudes)
         max_alt = max(altitudes)
-        elev_gain = max_alt - min_alt
+        # Prefer the FIT device's cumulative ascent; range is not cumulative climbing.
+        elev_gain = session.get('total_ascent')
+        if elev_gain is None:
+            elev_gain = sum(max(0, b - a) for a, b in zip(altitudes, altitudes[1:]))
     else:
-        min_alt = max_alt = elev_gain = 0.0
+        min_alt = max_alt = 0.0
+        elev_gain = session.get('total_ascent') or 0.0
 
     # ── Heart rate zones ──
     hr_zone_boundaries = get_hr_zone_boundaries()
@@ -209,15 +213,18 @@ def parse_fit(filepath):
 
     # ── Track points ──
     # Format: [lat, lng, speed_kmh, hr, alt, cadence]
-    # cadence 为 6 号元素，无数据时写 0
-    # Sample to ~500 points max for manageable file size
-    sample_rate = max(1, len(records) // 500) if len(records) > 500 else 1
+    # Missing cadence is null; a recorded zero means coasting.
+    # Sample GPS records evenly, preserving both endpoints and at most 500 points.
+    gps_records = [r for r in records
+                   if try_field(r, 'position_lat', 'lat') is not None
+                   and try_field(r, 'position_long', 'long') is not None]
+    count = min(500, len(gps_records))
+    sample_indices = [i * (len(gps_records) - 1) // max(1, count - 1) for i in range(count)]
     track_points = []
-    for i, r in enumerate(records):
-        if i % sample_rate != 0:
-            continue
-        lat = r.get('position_lat') or r.get('lat')
-        lng = r.get('position_long') or r.get('long')
+    for i in sample_indices:
+        r = gps_records[i]
+        lat = try_field(r, 'position_lat', 'lat')
+        lng = try_field(r, 'position_long', 'long')
         if lat is None or lng is None:
             continue
         lat_d = semicircles_to_deg(lat)
@@ -225,11 +232,11 @@ def parse_fit(filepath):
         if lat_d is None or lng_d is None:
             continue
 
-        speed_ms = r.get('enhanced_speed') or r.get('speed', 0)
+        speed_ms = try_field(r, 'enhanced_speed', 'speed')
         speed_kmh = round(speed_ms * 3.6, 1) if speed_ms else 0
         hr_val = r.get('heart_rate', 0) or 0
-        alt_val = r.get('enhanced_altitude') or r.get('altitude', 0) or 0
-        cad_val = r.get('cadence', 0) or 0
+        alt_val = try_field(r, 'enhanced_altitude', 'altitude') or 0
+        cad_val = r.get('cadence')
 
         pt = [
             round(lat_d, 6),

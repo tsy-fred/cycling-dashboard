@@ -18,15 +18,14 @@ struct ObsidianSync {
         task.arguments = [script.path]
         task.currentDirectoryURL = projectRoot
 
-        let outPipe = Pipe()
         let errPipe = Pipe()
-        task.standardOutput = outPipe
+        task.standardOutput = FileHandle.nullDevice
         task.standardError = errPipe
 
         do {
             try task.run()
-            task.waitUntilExit()
             let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            task.waitUntilExit()
             let log = String(data: errData, encoding: .utf8) ?? ""
             guard task.terminationStatus == 0 else {
                 return "同步失败: \(log)"

@@ -12,7 +12,7 @@ struct DashboardView: View {
     @State private var showMaintenanceRecord = false
     @State private var showAllRides = false
     @State private var statsMonth: String? = nil
-    @State private var mapStyle: MapStyleType = .standard
+    @State private var mapStyle: MapStyleType = .muted
     @State private var isDropTargeted = false
     @State private var showAIPanel = false
     @State private var aiPrimaryRide: Ride? = nil
@@ -28,7 +28,10 @@ struct DashboardView: View {
         ZStack {
             HStack(spacing: 0) {
                 NavigationSplitView {
-                    SidebarView(selectedRoute: $selectedRoute)
+                    SidebarView(selectedRide: $selectedRide) {
+                        selectedRide = nil
+                        selectedRoute = nil
+                    }
                 } detail: {
                 if let ride = selectedRide {
                     NavigationStack {
@@ -51,6 +54,7 @@ struct DashboardView: View {
                                 openAIPanel(for: ride)
                             }
                         )
+                            .id(ride.id)
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) {
                                     Button("← 返回") { selectedRide = nil }
@@ -115,7 +119,7 @@ struct DashboardView: View {
                     AIAnalysisView(primaryRide: $aiPrimaryRide) {
                         showAIPanel = false
                     }
-                    .frame(width: 410)
+                    .frame(width: 350)
                     .frame(maxHeight: .infinity)
                     .background(AppTheme.background)
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -125,7 +129,7 @@ struct DashboardView: View {
                     }
                     .shadow(color: .black.opacity(AppTheme.isDark ? 0.38 : 0.16), radius: 24, x: 0, y: 10)
                     .padding(12)
-                    .frame(width: 434)
+                    .frame(width: 374)
                     .background(AppTheme.background)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
@@ -181,7 +185,18 @@ struct DashboardView: View {
                 camera = cameraPosition(for: new, store: store)
             }
         }
-        .onChange(of: store.rides.count) { _, _ in
+        .onChange(of: store.loadRevision) { _, _ in
+            selectedRide = nil
+            aiPrimaryRide = nil
+            showAIPanel = false
+            selectedRoute = nil
+            statsMonth = nil
+            camera = cameraPosition(for: nil, store: store)
+        }
+        .onChange(of: store.rides.map(\.id)) { _, ids in
+            if let ride = selectedRide, !ids.contains(ride.id) { selectedRide = nil }
+            if let route = selectedRoute, !store.routes.contains(route) { selectedRoute = nil }
+
             camera = cameraPosition(for: selectedRoute, store: store)
         }
         .onReceive(NotificationCenter.default.publisher(for: .importFit)) { _ in
@@ -228,7 +243,6 @@ struct DashboardView: View {
         panel.title = "选择项目文件夹"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         store.setProjectRoot(url: url)
-        store.load()
         camera = cameraPosition(for: selectedRoute, store: store)
     }
 
@@ -245,6 +259,19 @@ struct DashboardView: View {
                 Text(mapTitle)
                     .font(.dashboardTitle)
                     .foregroundStyle(AppTheme.text)
+                    .lineLimit(1)
+                Spacer()
+            }
+            HStack {
+                Picker("路线", selection: $selectedRoute) {
+                    Text("全部路线").tag(String?.none)
+                    ForEach(store.routes, id: \.self) { route in
+                        Text(route.isEmpty ? "未命名" : route).tag(Optional(route))
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 200)
+                .help("按路线筛选地图、统计和最近骑行")
                 Spacer()
                 Text(mapSubtitle)
                     .font(.cardLabel)

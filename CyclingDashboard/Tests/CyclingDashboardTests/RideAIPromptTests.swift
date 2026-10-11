@@ -178,6 +178,23 @@ final class RideAIPromptTests: XCTestCase {
         XCTAssertEqual(json["max_output_tokens"] as? Int, 12_000)
     }
 
+    func testPartialOutputIsRetriedRatherThanSavedAsComplete() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockAIURLProtocol.self]
+        let service = AIService(
+            configuration: AIConfiguration(baseURL: "https://example.test/v1", model: "test-model", apiKey: ""),
+            session: URLSession(configuration: configuration)
+        )
+        MockAIURLProtocol.requestCount = 0
+        MockAIURLProtocol.responseQueue = [
+            Data(#"{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"总体评价：尚未完成"}]}]}"#.utf8),
+            Data(#"{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"完整分析"}]}]}"#.utf8),
+        ]
+        let reply = try await service.respond(to: [AIMessage(role: "user", content: "分析")], rides: [makeRide()])
+        XCTAssertEqual(reply, "完整分析")
+        XCTAssertEqual(MockAIURLProtocol.requestCount, 2)
+    }
+
     func testServiceIgnoresReasoningItemsAndReturnsOnlyAssistantOutputText() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockAIURLProtocol.self]

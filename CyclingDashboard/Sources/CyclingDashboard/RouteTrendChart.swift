@@ -43,11 +43,7 @@ struct TrendPoint: Identifiable {
 }
 
 func trendPoints(for rides: [Ride], metric: TrendMetric) -> [TrendPoint] {
-    rides
-        .sorted {
-            if $0.date == $1.date { return $0.id < $1.id }
-            return $0.date < $1.date
-        }
+    sortRides(rides, by: .date, ascending: true)
         .compactMap { ride in
             guard let value = metric.value(from: ride) else { return nil }
             let shortDate = ride.date.count >= 10 ? String(ride.date.suffix(5)) : ride.date
@@ -89,23 +85,27 @@ struct RouteTrendChart: View {
                 } else {
                     Chart(points) { pt in
                         LineMark(
-                            x: .value("日期", pt.label),
+                            x: .value("骑行", pt.id),
                             y: .value(metric.rawValue, pt.value)
                         )
                         .foregroundStyle(AppTheme.primary)
                         .interpolationMethod(.catmullRom)
                         .lineStyle(StrokeStyle(lineWidth: 2))
                         PointMark(
-                            x: .value("日期", pt.label),
+                            x: .value("骑行", pt.id),
                             y: .value(metric.rawValue, pt.value)
                         )
                         .foregroundStyle(AppTheme.primary)
                         .symbolSize(30)
                     }
                     .chartXAxis {
-                        AxisMarks(values: .automatic) { _ in
+                        AxisMarks(values: .automatic) { value in
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(AppTheme.border)
-                            AxisValueLabel().foregroundStyle(AppTheme.textMuted)
+                            AxisValueLabel {
+                                if let id = value.as(String.self), let point = points.first(where: { $0.id == id }) {
+                                    Text(point.label).foregroundStyle(AppTheme.textMuted)
+                                }
+                            }
                         }
                     }
                     .chartYAxis {

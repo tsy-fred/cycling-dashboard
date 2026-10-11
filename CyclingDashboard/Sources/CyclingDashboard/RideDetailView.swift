@@ -33,6 +33,11 @@ struct RideDetailView: View {
         }
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(ride.route.isEmpty ? "骑行详情" : ride.route)
+        .onChange(of: store.rides.first(where: { $0.id == ride.id })) { _, updated in
+            if let updated { ride = updated }
+            else if let onDelete { onDelete() }
+            else { dismiss() }
+        }
         .toolbar {
             if let onAnalyze {
                 ToolbarItem {

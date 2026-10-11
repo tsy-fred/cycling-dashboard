@@ -7,7 +7,7 @@ struct RecentRidesSection: View {
     @Binding var selectedRide: Ride?
 
     var recentRides: [Ride] {
-        Array(rides.sorted { $0.date > $1.date }.prefix(5))
+        Array(sortRides(rides, by: .date, ascending: false).prefix(5))
     }
 
     var body: some View {
@@ -100,12 +100,18 @@ enum RideSortKey: String, CaseIterable {
     case elev = "爬升"
 }
 
+func ridePrecedes(_ a: Ride, _ b: Ride) -> Bool {
+    let left = "\(a.date) \(a.startTime ?? "00:00")"
+    let right = "\(b.date) \(b.startTime ?? "00:00")"
+    if left == right { return a.id < b.id }
+    return left < right
+}
+
 func sortRides(_ rides: [Ride], by key: RideSortKey, ascending: Bool) -> [Ride] {
     rides.sorted { a, b in
         switch key {
         case .date:
-            if a.date == b.date { return a.id < b.id }
-            return ascending ? a.date < b.date : a.date > b.date
+            return ascending ? ridePrecedes(a, b) : ridePrecedes(b, a)
         case .distance:
             if a.distanceKm == b.distanceKm { return a.id < b.id }
             return ascending ? a.distanceKm < b.distanceKm : a.distanceKm > b.distanceKm

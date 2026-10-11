@@ -30,8 +30,9 @@ struct AIAnalysisView: View {
         guard let primaryRide else { return [] }
         let comparisons = store.rides
             .filter { selectedRideIDs.contains($0.id) && $0.id != primaryRide.id }
-            .sorted { $0.date > $1.date }
-        return [primaryRide] + comparisons
+            .sorted { ridePrecedes($1, $0) }
+        guard let current = store.rides.first(where: { $0.id == primaryRide.id }) else { return [] }
+        return [current] + comparisons
     }
 
     var body: some View {
@@ -68,6 +69,16 @@ struct AIAnalysisView: View {
         .task(id: primaryRide?.id) {
             selectedRideIDs = Set(primaryRide.map { [$0.id] } ?? [])
             restartAnalysis()
+        }
+        .onChange(of: store.rides.map(\.id)) { _, ids in
+            if let primaryRide, !ids.contains(primaryRide.id) {
+                stopRequest()
+                self.primaryRide = nil
+                messages = []
+            } else if !selectedRideIDs.isSubset(of: Set(ids)) {
+                selectedRideIDs.formIntersection(Set(ids))
+                restartAnalysis()
+            }
         }
         .onDisappear { stopRequest() }
     }
@@ -421,7 +432,7 @@ private struct AIPrimaryRidePicker: View {
                 let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                 return query.isEmpty || $0.route.localizedCaseInsensitiveContains(query) || $0.date.contains(query)
             }
-            .sorted { $0.date > $1.date }
+            .sorted { ridePrecedes($1, $0) }
     }
 
     var body: some View {
@@ -473,7 +484,7 @@ private struct AIComparisonRidePicker: View {
                 let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                 return query.isEmpty || ride.route.localizedCaseInsensitiveContains(query) || ride.date.contains(query)
             }
-            .sorted { $0.date > $1.date }
+            .sorted { ridePrecedes($1, $0) }
     }
 
     var body: some View {

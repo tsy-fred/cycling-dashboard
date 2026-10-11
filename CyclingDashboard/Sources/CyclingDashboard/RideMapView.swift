@@ -20,7 +20,9 @@ struct RideMapView: View {
     var body: some View {
         Map(position: $camera) {
             MapPolyline(coordinates: coords)
-                .stroke(AppTheme.primary, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+            MapPolyline(coordinates: coords)
+                .stroke(AppTheme.primary, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             if !segmentCoords.isEmpty {
                 MapPolyline(coordinates: segmentCoords)
                     .stroke(AppTheme.accentBlue, style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
@@ -36,7 +38,7 @@ struct RideMapView: View {
                 }
             }
         }
-        .mapStyle(.standard(elevation: .flat))
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
         .scrollDisabled(true)
         .mapControls {
             MapPitchToggle()

@@ -5,7 +5,7 @@ enum MapStyleType: String, CaseIterable {
     case standard = "标准"
     case imagery = "卫星"
     case hybrid = "混合"
-    case muted = "单色"
+    case muted = "淡色"
 }
 
 struct MapView: View {
@@ -30,7 +30,7 @@ struct MapView: View {
         switch mapStyle {
         case .imagery: s = .imagery
         case .hybrid: s = .hybrid(elevation: .flat)
-        case .muted: s = .standard(elevation: .flat)
+        case .muted: s = .standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false)
         case .standard: s = .standard(elevation: .flat)
         }
         return s
@@ -39,13 +39,15 @@ struct MapView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Map(position: $camera) {
-                ForEach(store.routes, id: \.self) { route in
+                ForEach(selectedRoute.map { [$0] } ?? store.routes, id: \.self) { route in
                     let isSelected = selectedRoute == route
                     ForEach(store.ridesByRoute[route] ?? []) { ride in
                         let points = store.coords(for: ride).map(wgs84ToGcj02)
                         if !points.isEmpty {
                             MapPolyline(coordinates: points)
-                                .stroke(routeColor(route, isSelected: isSelected), style: StrokeStyle(lineWidth: isSelected ? 6 : 3, lineCap: .round, lineJoin: .round))
+                                .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: isSelected ? 9 : 7, lineCap: .round, lineJoin: .round))
+                            MapPolyline(coordinates: points)
+                                .stroke(routeColor(route, isSelected: isSelected), style: StrokeStyle(lineWidth: isSelected ? 6 : 4, lineCap: .round, lineJoin: .round))
                         }
                     }
                 }
@@ -95,7 +97,6 @@ struct MapView: View {
                 }
             }
             .mapStyle(resolvedStyle)
-            .saturation(mapStyle == .muted ? 0 : 1)
             .scrollDisabled(true)
             .mapControls {
                 MapPitchToggle()
@@ -197,7 +198,7 @@ struct MapView: View {
 
     func routeColor(_ route: String, isSelected: Bool) -> Color {
         if isSelected { return AppTheme.primary }
-        return store.color(for: route).opacity(0.8)
+        return store.color(for: route)
     }
 
     func prepareAddLocation() {

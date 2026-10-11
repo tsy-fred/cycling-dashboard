@@ -72,7 +72,7 @@ enum AIServiceError: LocalizedError {
         case .invalidResponse: "AI 服务返回了无法识别的响应"
         case .server(let message): message
         case .emptyResponse: "AI 服务没有返回文本内容"
-        case .outputLimit: "模型在生成分析正文前用完了输出额度，请重新分析。"
+        case .outputLimit: "模型用完了输出额度，分析未完成，请重新分析。"
         case .instructionLeak: "AI 回复包含内部配置，已为保护隐私停止显示。请重新分析。"
         }
     }
@@ -179,12 +179,10 @@ struct AIService {
             .compactMap(\.text)
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
-            if decoded.status == "incomplete", decoded.incompleteDetails?.reason == "max_output_tokens" {
-                throw AIServiceError.outputLimit
-            }
-            throw AIServiceError.emptyResponse
+        if decoded.status == "incomplete", decoded.incompleteDetails?.reason == "max_output_tokens" {
+            throw AIServiceError.outputLimit
         }
+        guard !text.isEmpty else { throw AIServiceError.emptyResponse }
         return text
     }
 
@@ -297,13 +295,22 @@ enum KeychainStore {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(query as CFDictionary)
-        guard !value.isEmpty else { return }
-
-        var item = query
-        item[kSecValueData as String] = Data(value.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        let status = SecItemAdd(item as CFDictionary, nil)
+        let status: OSStatus
+        if value.isEmpty {
+            let deletion = SecItemDelete(query as CFDictionary)
+            status = deletion == errSecItemNotFound ? errSecSuccess : deletion
+        } else {
+            let data = Data(value.utf8)
+            let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+            if update == errSecItemNotFound {
+                var item = query
+                item[kSecValueData as String] = data
+                item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+                status = SecItemAdd(item as CFDictionary, nil)
+            } else {
+                status = update
+            }
+        }
         guard status == errSecSuccess else {
             throw AIServiceError.server("无法把 API Key 保存到 macOS 钥匙串（\(status)）")
         }

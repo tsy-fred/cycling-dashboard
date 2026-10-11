@@ -12,13 +12,21 @@ struct ChartsView: View {
         dists = distances
         let count = ride.trackPoints.count
         let sampleCount = min(count, 120)
+        var hrSegment = 0
+        var cadenceSegment = 0
+        let segments = ride.trackPoints.map { point in
+            if point.hr <= 0 { hrSegment += 1 }
+            if point.cadence == nil { cadenceSegment += 1 }
+            return (hr: hrSegment, cadence: cadenceSegment)
+        }
         data = (0..<sampleCount).map { sample in
             let i = sampleCount > 1
                 ? Int((Double(sample) * Double(count - 1) / Double(sampleCount - 1)).rounded())
                 : 0
             let pt = ride.trackPoints[i]
             return ChartPoint(index: i, distance: distances[i], speed: pt.speed,
-                              hr: pt.hr, alt: pt.alt, cadence: pt.cadence ?? 0)
+                              hr: pt.hr, alt: pt.alt, cadence: pt.cadence,
+                              hrSegment: segments[i].hr, cadenceSegment: segments[i].cadence)
         }
     }
 
@@ -62,12 +70,15 @@ struct ChartsView: View {
                 .foregroundStyle(AppTheme.textMuted)
             Chart {
                 ForEach(data) { pt in
-                    LineMark(
-                        x: .value("距离", pt.distance),
-                        y: .value(title, valueAt(pt, title: title))
-                    )
-                    .foregroundStyle(color)
-                    .interpolationMethod(.catmullRom)
+                    if let value = valueAt(pt, title: title) {
+                        LineMark(
+                            x: .value("距离", pt.distance),
+                            y: .value(title, value),
+                            series: .value("连续片段", title == "心率" ? pt.hrSegment : title == "踏频" ? pt.cadenceSegment : 0)
+                        )
+                        .foregroundStyle(color)
+                        .interpolationMethod(.linear)
+                    }
                 }
                 ForEach(lapBoundaryDists, id: \.self) { d in
                     RuleMark(x: .value("圈", d))
@@ -99,9 +110,9 @@ struct ChartsView: View {
         }
     }
 
-    func valueAt(_ pt: ChartPoint, title: String) -> Double {
+    func valueAt(_ pt: ChartPoint, title: String) -> Double? {
         switch title {
-        case "心率": return pt.hr
+        case "心率": return pt.hr > 0 ? pt.hr : nil
         case "速度": return pt.speed
         case "海拔": return pt.alt
         case "踏频": return pt.cadence
@@ -117,7 +128,9 @@ struct ChartPoint: Identifiable {
     var speed: Double
     var hr: Double
     var alt: Double
-    var cadence: Double
+    var cadence: Double?
+    var hrSegment: Int
+    var cadenceSegment: Int
 }
 
 extension Array {

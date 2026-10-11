@@ -13,7 +13,7 @@ final class DashboardLogicTests: XCTestCase {
         XCTAssertEqual(sortRides(rides, by: .distance, ascending: false).map(\.id), ["a", "b", "c"])
     }
 
-    func testSidebarRoutesAreCountFirstAndDeterministic() {
+    func testRouteFilterOptionsAreCountFirstAndDeterministic() {
         let store = DataStore()
         store.rides = [
             makeRide(id: "1", route: "北线"),
@@ -23,6 +23,47 @@ final class DashboardLogicTests: XCTestCase {
         ]
 
         XCTAssertEqual(store.routes, ["北线", "东线", "南线"])
+    }
+
+    func testDateSortingUsesStartTimeBeforeID() {
+        var morning = makeRide(id: "z-morning")
+        morning.startTime = "07:30"
+        var evening = makeRide(id: "a-evening")
+        evening.startTime = "18:45"
+        var unknown = makeRide(id: "missing")
+        unknown.startTime = nil
+        let rides = [morning, unknown, evening]
+        XCTAssertEqual(sortRides(rides, by: .date, ascending: false).map(\.id), ["a-evening", "z-morning", "missing"])
+        XCTAssertEqual(sortRides(rides, by: .date, ascending: true).map(\.id), ["missing", "z-morning", "a-evening"])
+        XCTAssertEqual(trendPoints(for: rides, metric: .speed).map(\.id), ["missing", "z-morning", "a-evening"])
+    }
+
+    func testMissingFilesClearPreviouslyLoadedProjectData() throws {
+        let defaults = UserDefaults.standard
+        let previousRoot = defaults.object(forKey: "projectRoot")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            if let previousRoot { defaults.set(previousRoot, forKey: "projectRoot") }
+            else { defaults.removeObject(forKey: "projectRoot") }
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("data"), withIntermediateDirectories: true)
+        defaults.set(root, forKey: "projectRoot")
+        let store = DataStore()
+        store.rides = [makeRide()]
+        store.routeColors = ["旧路线": "#ffffff"]
+        store.routeOrder = ["旧路线"]
+        store.rebuildCoordsCache()
+        store.dismissedAutoCoords = [(1, 2)]
+        store.locations = [Location(id: "old", name: "旧地标", lat: 1, lng: 2, manual: true, radiusKm: 0.5, isAuto: false)]
+        store.load()
+        XCTAssertTrue(store.rides.isEmpty)
+        XCTAssertTrue(store.routeColors.isEmpty)
+        XCTAssertTrue(store.routeOrder.isEmpty)
+        XCTAssertTrue(store.coordsCache.isEmpty)
+        XCTAssertTrue(store.locations.isEmpty)
+        XCTAssertTrue(store.dismissedAutoCoords.isEmpty)
+        XCTAssertEqual(store.loadRevision, 1)
     }
 
     func testTrendPointsKeepMultipleRidesFromSameDay() {
