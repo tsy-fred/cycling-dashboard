@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearanceRaw = AppearancePreference.system.rawValue
     @AppStorage("showMaintenanceReminders") private var showMaintenanceReminders = true
     @State private var showResetConfirmation = false
+    @State private var ruleToDelete: MaintenanceRule?
 
     var body: some View {
         TabView {
@@ -46,6 +47,18 @@ struct SettingsView: View {
         } message: {
             Text("自定义项目、完成记录和你调整过的周期都会被重置。")
         }
+        .alert("删除自定义保养项目？", isPresented: Binding(
+            get: { ruleToDelete != nil },
+            set: { if !$0 { ruleToDelete = nil } }
+        )) {
+            Button("取消", role: .cancel) { ruleToDelete = nil }
+            Button("删除", role: .destructive) {
+                if let ruleToDelete { store.removeMaintenanceRule(id: ruleToDelete.id) }
+                ruleToDelete = nil
+            }
+        } message: {
+            Text("“\(ruleToDelete?.title ?? "")”及其计时记录将被删除，无法撤销。")
+        }
     }
 
     private var selectedAppearance: AppearancePreference {
@@ -68,8 +81,8 @@ struct SettingsView: View {
             }
 
             Section("看板") {
-                Toggle("显示保养提醒卡片", isOn: $showMaintenanceReminders)
-                Text("关闭后不会删除保养记录，只会暂时隐藏首页的提醒卡片。")
+                Toggle("显示侧边栏保养提醒", isOn: $showMaintenanceReminders)
+                Text("关闭后隐藏侧边栏底部的保养提醒，保养记录仍然保留。")
                     .font(.caption)
                     .foregroundStyle(AppTheme.textMuted)
             }
@@ -142,7 +155,7 @@ struct SettingsView: View {
                             rule: binding(for: rule),
                             onReset: { store.resetMaintenanceRule(id: rule.id) },
                             onDateChange: { store.updateMaintenanceDate(id: rule.id, date: $0) },
-                            onDelete: rule.isBuiltIn ? nil : { store.removeMaintenanceRule(id: rule.id) }
+                            onDelete: rule.isBuiltIn ? nil : { ruleToDelete = rule }
                         )
                     }
                 }
@@ -238,6 +251,7 @@ private struct MaintenanceRuleEditor: View {
     let onReset: () -> Void
     let onDateChange: (Date) -> Void
     let onDelete: (() -> Void)?
+    @State private var showRestartConfirmation = false
 
     var body: some View {
         DisclosureGroup {
@@ -267,7 +281,7 @@ private struct MaintenanceRuleEditor: View {
                 intervalEditor
 
                 HStack {
-                    Button("重新计时", action: onReset)
+                    Button("重新计时") { showRestartConfirmation = true }
                         .buttonStyle(.borderless)
                     if let onDelete {
                         Spacer()
@@ -303,6 +317,12 @@ private struct MaintenanceRuleEditor: View {
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(AppTheme.border.opacity(0.6), lineWidth: 1)
+        }
+        .alert("重新开始保养计时？", isPresented: $showRestartConfirmation) {
+            Button("取消", role: .cancel) {}
+            Button("重新计时", action: onReset)
+        } message: {
+            Text("将以现在的日期和累计骑行数据重新计时；此操作不代表实际完成了一次保养。")
         }
     }
 

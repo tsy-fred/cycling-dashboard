@@ -56,8 +56,11 @@ struct DashboardView: View {
                         )
                             .id(ride.id)
                             .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button("← 返回") { selectedRide = nil }
+                                ToolbarItem(placement: .navigation) {
+                                    Button { selectedRide = nil } label: {
+                                        Label("返回总览", systemImage: "chevron.left").labelStyle(.iconOnly)
+                                    }
+                                    .help("返回骑行总览")
                                 }
                             }
                     }
@@ -79,15 +82,13 @@ struct DashboardView: View {
                     .background(AppTheme.background.ignoresSafeArea())
                     .preferredColorScheme(currentAppearance.colorScheme)
                     .toolbar {
-                        ToolbarItem(placement: .primaryAction) {
+                        ToolbarItemGroup(placement: .primaryAction) {
                             Button {
                                 openAIPanel(for: nil)
                             } label: {
-                                Label("AI 分析", systemImage: "sparkles")
+                                Label("AI 分析", systemImage: "sparkles").labelStyle(.iconOnly)
                             }
-                            .foregroundStyle(AppTheme.secondary)
-                        }
-                        ToolbarItem(placement: .primaryAction) {
+                            .help("打开 AI 分析")
                             Menu {
                                 Button {
                                     importRequest = ImportRequest()
@@ -100,20 +101,18 @@ struct DashboardView: View {
                                     Label("记录保养", systemImage: "wrench.and.screwdriver.fill")
                                 }
                             } label: {
-                                Label("添加", systemImage: "plus.circle.fill")
+                                Label("添加", systemImage: "plus").labelStyle(.iconOnly)
                             }
+                            .help("导入骑行或记录保养")
+                            SettingsLink {
+                                Label("设置", systemImage: "gearshape").labelStyle(.iconOnly)
+                            }
+                            .help("打开设置（⌘ ,）")
                         }
                     }
                 }
                 }
                 .navigationSplitViewStyle(.balanced)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        SettingsLink {
-                            Label("设置", systemImage: "gearshape")
-                        }
-                    }
-                }
 
                 if showAIPanel {
                     AIAnalysisView(primaryRide: $aiPrimaryRide) {

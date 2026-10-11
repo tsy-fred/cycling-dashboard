@@ -3,6 +3,35 @@ import XCTest
 @testable import CyclingDashboard
 
 final class MaintenanceTests: XCTestCase {
+    func testRestartTimerDoesNotRecordCompletedMaintenance() throws {
+        let defaults = UserDefaults.standard
+        let previousRoot = defaults.object(forKey: "projectRoot")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            if let previousRoot { defaults.set(previousRoot, forKey: "projectRoot") }
+            else { defaults.removeObject(forKey: "projectRoot") }
+            try? FileManager.default.removeItem(at: root)
+        }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("data"), withIntermediateDirectories: true)
+        defaults.set(root, forKey: "projectRoot")
+        let store = DataStore()
+        store.rides = [makeRide(distanceKm: 20)]
+        store.maintenanceRules = MaintenanceData.defaults(
+            totalDistanceKm: 0, totalRideHours: 0, baselineDate: Date.distantPast
+        ).rules
+        store.maintenanceRules[0].hasRecordedCompletion = true
+        store.resetMaintenanceRule(id: "chain_lube")
+        let rule = store.maintenanceRules[0]
+        XCTAssertFalse(rule.hasRecordedCompletion)
+        XCTAssertEqual(rule.lastCompletedDistanceKm, 20)
+        XCTAssertEqual(rule.lastCompletedHours, 1)
+        XCTAssertEqual(rule.lastCompletionSummary, "尚未记录")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let saved = try decoder.decode(MaintenanceData.self, from: Data(contentsOf: store.maintenanceURL))
+        XCTAssertFalse(saved.rules[0].hasRecordedCompletion)
+    }
+
     func testDefaultMaintenanceDataUsesThreeCategories() {
         let baseline = Date(timeIntervalSince1970: 1_700_000_000)
         let data = MaintenanceData.defaults(

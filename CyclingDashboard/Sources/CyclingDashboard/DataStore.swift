@@ -354,7 +354,14 @@ final class DataStore {
     }
 
     func resetMaintenanceRule(id: String) {
-        completeMaintenance(id: id)
+        guard let idx = maintenanceRules.firstIndex(where: { $0.id == id }) else { return }
+        let now = Date()
+        let totals = rideTotals(at: now)
+        maintenanceRules[idx].lastCompletedAt = now
+        maintenanceRules[idx].lastCompletedDistanceKm = totals.distanceKm
+        maintenanceRules[idx].lastCompletedHours = totals.rideHours
+        maintenanceRules[idx].hasRecordedCompletion = false
+        saveMaintenance()
     }
 
     func resetMaintenanceDefaults() {

@@ -1,16 +1,23 @@
 import SwiftUI
 
 struct AISettingsView: View {
-    @AppStorage("ai.provider") private var providerRaw = AIProvider.openAI.rawValue
-    @AppStorage("ai.baseURL") private var baseURL = AIProvider.openAI.defaultBaseURL
-    @AppStorage("ai.model") private var model = AIProvider.openAI.defaultModel
-    @AppStorage("ai.includeLocation") private var includeLocation = true
+    @State private var providerRaw = AIProvider.openAI.rawValue
+    @State private var baseURL = AIProvider.openAI.defaultBaseURL
+    @State private var model = AIProvider.openAI.defaultModel
+    @State private var includeLocation = true
     @State private var apiKey = ""
     @State private var errorMessage: String?
     @State private var availableModels: [String] = []
     @State private var isLoadingModels = false
     @State private var modelsStatus: String?
     @State private var didLoadKey = false
+    @State private var savedValues: [String] = []
+
+    private var currentValues: [String] {
+        [providerRaw, baseURL, model, apiKey, String(includeLocation)]
+    }
+
+    private var hasUnsavedChanges: Bool { didLoadKey && currentValues != savedValues }
 
     private var provider: AIProvider {
         AIProvider(rawValue: providerRaw) ?? .openAI
@@ -23,20 +30,24 @@ struct AISettingsView: View {
     var body: some View {
         Form {
             Section("AI 服务") {
-                Picker("服务", selection: $providerRaw) {
+                Picker("服务", selection: Binding(
+                    get: { providerRaw },
+                    set: { newValue in
+                        providerRaw = newValue
+                        let selected = AIProvider(rawValue: newValue) ?? .openAI
+                        baseURL = selected.defaultBaseURL
+                        model = selected.defaultModel
+                        availableModels = []
+                        modelsStatus = nil
+                        errorMessage = nil
+                    }
+                )) {
                     ForEach(AIProvider.allCases) { provider in
                         Text(provider.title).tag(provider.rawValue)
                     }
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: providerRaw) { _, newValue in
-                    let selected = AIProvider(rawValue: newValue) ?? .openAI
-                    baseURL = selected.defaultBaseURL
-                    model = selected.defaultModel
-                    availableModels = []
-                    modelsStatus = nil
-                    errorMessage = nil
-                }
+
 
                 TextField("接口地址", text: $baseURL)
                     .textFieldStyle(.roundedBorder)
@@ -76,7 +87,9 @@ struct AISettingsView: View {
                 HStack {
                     Button("保存 AI 设置") { save() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(!didLoadKey || !hasUnsavedChanges || baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("还原") { restoreSavedValues() }
+                        .disabled(!hasUnsavedChanges)
                     Spacer()
                     if let modelsStatus {
                         Text(modelsStatus)
@@ -84,6 +97,10 @@ struct AISettingsView: View {
                             .foregroundStyle(AppTheme.success)
                     }
                 }
+
+                Text(hasUnsavedChanges ? "有未保存的修改；保存后才会用于 AI 分析。" : "AI 配置点击保存后生效；外观和保养设置修改后立即生效。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textMuted)
 
                 if let errorMessage {
                     Text(errorMessage)
@@ -126,27 +143,62 @@ struct AISettingsView: View {
         .padding(20)
         .onChange(of: baseURL) { _, _ in
             availableModels = []
-            modelsStatus = nil
+            if hasUnsavedChanges { modelsStatus = nil }
         }
         .onChange(of: apiKey) { _, _ in
             availableModels = []
-            modelsStatus = nil
+            if hasUnsavedChanges { modelsStatus = nil }
+        }
+        .onChange(of: currentValues) { _, _ in
+            if hasUnsavedChanges { modelsStatus = nil; errorMessage = nil }
         }
         .task {
             guard !didLoadKey else { return }
-            apiKey = (try? KeychainStore.read()) ?? ""
-            didLoadKey = true
+            let defaults = UserDefaults.standard
+            providerRaw = defaults.string(forKey: "ai.provider") ?? AIProvider.openAI.rawValue
+            baseURL = defaults.string(forKey: "ai.baseURL") ?? AIProvider.openAI.defaultBaseURL
+            model = defaults.string(forKey: "ai.model") ?? AIProvider.openAI.defaultModel
+            includeLocation = defaults.object(forKey: "ai.includeLocation") as? Bool ?? true
+            do {
+                apiKey = try KeychainStore.read()
+                didLoadKey = true
+                savedValues = currentValues
+            } catch {
+                errorMessage = "无法读取已保存的凭证：\(error.localizedDescription)"
+            }
         }
     }
 
     private func save() {
         do {
-            try KeychainStore.save(apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
+            let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            try KeychainStore.save(key)
+            baseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            model = model.trimmingCharacters(in: .whitespacesAndNewlines)
+            apiKey = key
+            let defaults = UserDefaults.standard
+            defaults.set(providerRaw, forKey: "ai.provider")
+            defaults.set(baseURL, forKey: "ai.baseURL")
+            defaults.set(model, forKey: "ai.model")
+            defaults.set(includeLocation, forKey: "ai.includeLocation")
+            savedValues = currentValues
             modelsStatus = "AI 设置已保存。"
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func restoreSavedValues() {
+        guard savedValues.count == 5 else { return }
+        providerRaw = savedValues[0]
+        baseURL = savedValues[1]
+        model = savedValues[2]
+        apiKey = savedValues[3]
+        includeLocation = savedValues[4] == "true"
+        availableModels = []
+        errorMessage = nil
+        modelsStatus = nil
     }
 
     @MainActor

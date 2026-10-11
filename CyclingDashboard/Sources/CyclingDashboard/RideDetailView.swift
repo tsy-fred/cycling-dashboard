@@ -50,40 +50,38 @@ struct RideDetailView: View {
             else { dismiss() }
         }
         .toolbar {
-            if let onAnalyze {
-                ToolbarItem {
-                    Button {
-                        onAnalyze(ride)
-                    } label: {
-                        Label("AI 分析", systemImage: "sparkles")
+            ToolbarItemGroup(placement: .primaryAction) {
+                if let onAnalyze {
+                    Button { onAnalyze(ride) } label: {
+                        Label("AI 分析", systemImage: "sparkles").labelStyle(.iconOnly)
                     }
-                    .foregroundStyle(AppTheme.secondary)
+                    .help("分析这次骑行")
                 }
-            }
-            ToolbarItem {
-                Button("绕圈") {
-                    showSegmentEditor = true
+                Button { showShare = true } label: {
+                    Label("分享", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
                 }
-                .foregroundStyle(AppTheme.text)
-            }
-            ToolbarItem {
-                Button("改名") {
-                    newRouteName = ride.route
-                    showRename = true
+                .help("生成骑行分享图片")
+                Menu {
+                    Button { showSegmentEditor = true } label: {
+                        Label("编辑绕圈", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    Button {
+                        newRouteName = ride.route
+                        showRename = true
+                    } label: {
+                        Label("修改路线名称", systemImage: "pencil")
+                    }
+                    Divider()
+                    Button(role: .destructive) { showDeleteConfirm = true } label: {
+                        Label("删除这次骑行…", systemImage: "trash")
+                    }
+                } label: {
+                    Label("更多操作", systemImage: "ellipsis").labelStyle(.iconOnly)
                 }
-                .foregroundStyle(AppTheme.text)
-            }
-            ToolbarItem {
-                Button("分享") {
-                    showShare = true
-                }
-                .foregroundStyle(AppTheme.primary)
-            }
-            ToolbarItem {
-                Button("删除", role: .destructive) {
-                    showDeleteConfirm = true
-                }
-                .foregroundStyle(AppTheme.danger)
+                .menuIndicator(.hidden)
+                .help("编辑绕圈、改名或删除骑行")
+                SettingsLink { Label("设置", systemImage: "gearshape").labelStyle(.iconOnly) }
+                    .help("打开设置（⌘ ,）")
             }
         }
         .sheet(isPresented: $showShare) {
