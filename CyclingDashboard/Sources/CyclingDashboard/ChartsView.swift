@@ -3,11 +3,13 @@ import Charts
 
 struct ChartsView: View {
     let ride: Ride
+    @Binding var selectedTrackIndex: Int?
     private let dists: [Double]
     private let data: [ChartPoint]
 
-    init(ride: Ride) {
+    init(ride: Ride, selectedTrackIndex: Binding<Int?> = .constant(nil)) {
         self.ride = ride
+        self._selectedTrackIndex = selectedTrackIndex
         let distances = cumulativeDistances(ride.trackPoints)
         dists = distances
         let count = ride.trackPoints.count
@@ -46,9 +48,15 @@ struct ChartsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("趋势")
-                .font(.sectionTitle)
-                .foregroundStyle(AppTheme.text)
+            HStack {
+                Text("趋势").font(.sectionTitle).foregroundStyle(AppTheme.text)
+                Spacer()
+                Text(selectedTrackIndex.flatMap { dists[safe: $0] }.map {
+                    String(format: "%.2f km", $0)
+                } ?? "悬停查看")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(AppTheme.textMuted)
+            }
 
             VStack(spacing: 16) {
                 miniChart(title: "心率", color: .pink)
@@ -65,9 +73,13 @@ struct ChartsView: View {
 
     func miniChart(title: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(AppTheme.textMuted)
+            HStack {
+                Text(title)
+                Spacer()
+                Text(selectedValue(title: title)).monospacedDigit()
+            }
+            .font(.caption)
+            .foregroundStyle(AppTheme.textMuted)
             Chart {
                 ForEach(data) { pt in
                     if let value = valueAt(pt, title: title) {
@@ -79,6 +91,11 @@ struct ChartsView: View {
                         .foregroundStyle(color)
                         .interpolationMethod(.linear)
                     }
+                }
+                if let index = selectedTrackIndex, let distance = dists[safe: index] {
+                    RuleMark(x: .value("当前位置", distance))
+                        .foregroundStyle(AppTheme.text)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
                 ForEach(lapBoundaryDists, id: \.self) { d in
                     RuleMark(x: .value("圈", d))
@@ -99,14 +116,57 @@ struct ChartsView: View {
                 }
             }
             .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { axisValue in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
                         .foregroundStyle(AppTheme.border)
-                    AxisValueLabel()
-                        .foregroundStyle(AppTheme.textMuted)
+                    AxisValueLabel {
+                        if let number = axisValue.as(Double.self) {
+                            Text(number, format: .number.precision(.fractionLength(0)))
+                                .frame(width: 42, alignment: .trailing)
+                                .foregroundStyle(AppTheme.textMuted)
+                        }
+                    }
                 }
             }
-            .frame(height: 80)
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location):
+                                selectTrack(at: location, proxy: proxy, geometry: geometry)
+                            case .ended: selectedTrackIndex = nil
+                            }
+                        }
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                            selectTrack(at: value.location, proxy: proxy, geometry: geometry)
+                        })
+                }
+            }
+            .frame(height: 100)
+        }
+    }
+
+    func selectTrack(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) {
+        guard let anchor = proxy.plotFrame else { return }
+        let frame = geometry[anchor]
+        guard frame.contains(location),
+              let distance: Double = proxy.value(atX: location.x - frame.minX) else {
+            selectedTrackIndex = nil
+            return
+        }
+        selectedTrackIndex = nearestTrackIndex(to: distance, distances: dists)
+    }
+
+    func selectedValue(title: String) -> String {
+        guard let index = selectedTrackIndex, let point = ride.trackPoints[safe: index] else { return "" }
+        switch title {
+        case "心率": return point.hr > 0 ? String(format: "%.0f bpm", point.hr) : "无数据"
+        case "速度": return String(format: "%.1f km/h", point.speed)
+        case "海拔": return String(format: "%.0f m", point.alt)
+        case "踏频": return point.cadence.map { String(format: "%.0f rpm", $0) } ?? "无数据"
+        default: return ""
         }
     }
 

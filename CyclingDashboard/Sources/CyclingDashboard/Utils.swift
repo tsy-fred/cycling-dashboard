@@ -177,3 +177,18 @@ extension CLLocationCoordinate2D: @retroactive Equatable {
         lhs.latitude == rhs.latitude && lhs.longitude == rhs.longitude
     }
 }
+
+// Select from the full track, independent of the chart's display sampling.
+func nearestTrackIndex(to distance: Double, distances: [Double]) -> Int? {
+    guard !distances.isEmpty, distance.isFinite else { return nil }
+    var low = 0
+    var high = distances.count
+    while low < high {
+        let middle = (low + high) / 2
+        if distances[middle] < distance { low = middle + 1 }
+        else { high = middle }
+    }
+    if low == 0 { return 0 }
+    if low == distances.count { return distances.count - 1 }
+    return distance - distances[low - 1] <= distances[low] - distance ? low - 1 : low
+}

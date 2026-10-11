@@ -8,6 +8,7 @@ struct RideDetailView: View {
     var onRouteRenamed: ((_ oldRoute: String, _ newRoute: String) -> Void)?
     var onAnalyze: ((Ride) -> Void)?
     @Environment(\.dismiss) var dismiss
+    @State private var selectedTrackIndex: Int?
     @State private var showShare = false
     @State private var showDeleteConfirm = false
     @State private var showRename = false
@@ -17,24 +18,34 @@ struct RideDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20, pinnedViews: [.sectionHeaders]) {
                 header
                 if !savedAINotes.isEmpty {
                     aiNotesSection
                 }
                 statsGrid
                 hrZonesView
-                RideMapView(ride: ride)
-                    .frame(height: 360)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                ChartsView(ride: ride)
+                Section {
+                    ChartsView(ride: ride, selectedTrackIndex: $selectedTrackIndex)
+                } header: {
+                    VStack(spacing: 6) {
+                        RideMapView(ride: ride, selectedTrackIndex: selectedTrackIndex)
+                            .frame(height: 240)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        Text("滚轮滚动页面 · 拖动浏览地图 · 悬停曲线查看骑行位置")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textMuted)
+                    }
+                    .padding(.bottom, 8)
+                    .background(AppTheme.background)
+                }
             }
             .padding(20)
         }
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(ride.route.isEmpty ? "骑行详情" : ride.route)
         .onChange(of: store.rides.first(where: { $0.id == ride.id })) { _, updated in
-            if let updated { ride = updated }
+            if let updated { ride = updated; selectedTrackIndex = nil }
             else if let onDelete { onDelete() }
             else { dismiss() }
         }

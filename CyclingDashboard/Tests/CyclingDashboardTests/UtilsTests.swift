@@ -67,6 +67,17 @@ final class UtilsTests: XCTestCase {
         XCTAssertEqual(lapsCount(for: makeRide(numLaps: 1)), 0)
     }
 
+    func testNearestTrackIndexUsesFullDistanceAndClampsEndpoints() {
+        XCTAssertNil(nearestTrackIndex(to: 1, distances: []))
+        XCTAssertNil(nearestTrackIndex(to: .nan, distances: [0, 1]))
+        XCTAssertEqual(nearestTrackIndex(to: -1, distances: [0, 1, 3]), 0)
+        XCTAssertEqual(nearestTrackIndex(to: 5, distances: [0, 1, 3]), 2)
+        XCTAssertEqual(nearestTrackIndex(to: 1.8, distances: [0, 1, 3]), 1)
+        XCTAssertEqual(nearestTrackIndex(to: 2.2, distances: [0, 1, 3]), 2)
+        XCTAssertEqual(nearestTrackIndex(to: 1, distances: [0, 1, 1, 3]), 1)
+        XCTAssertEqual(nearestTrackIndex(to: 0, distances: [0]), 0)
+    }
+
     func testTimeFormatting() {
         XCTAssertEqual(formatTime(59), "59m")
         XCTAssertEqual(formatTime(125), "2h5m")

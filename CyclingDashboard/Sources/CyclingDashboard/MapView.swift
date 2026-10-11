@@ -14,6 +14,7 @@ struct MapView: View {
     @Binding var camera: MapCameraPosition
     @Binding var mapStyle: MapStyleType
 
+    @State private var tracks: [MapTrack] = []
     @State private var showAddSheet = false
     @State private var addName = ""
     @State private var addLat = 0.0
@@ -39,17 +40,12 @@ struct MapView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Map(position: $camera) {
-                ForEach(selectedRoute.map { [$0] } ?? store.routes, id: \.self) { route in
-                    let isSelected = selectedRoute == route
-                    ForEach(store.ridesByRoute[route] ?? []) { ride in
-                        let points = store.coords(for: ride).map(wgs84ToGcj02)
-                        if !points.isEmpty {
-                            MapPolyline(coordinates: points)
-                                .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: isSelected ? 9 : 7, lineCap: .round, lineJoin: .round))
-                            MapPolyline(coordinates: points)
-                                .stroke(routeColor(route, isSelected: isSelected), style: StrokeStyle(lineWidth: isSelected ? 6 : 4, lineCap: .round, lineJoin: .round))
-                        }
-                    }
+                ForEach(tracks.filter { selectedRoute == nil || $0.route == selectedRoute }) { track in
+                    let isSelected = selectedRoute == track.route
+                    MapPolyline(track.polyline)
+                        .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: isSelected ? 9 : 7, lineCap: .round, lineJoin: .round))
+                    MapPolyline(track.polyline)
+                        .stroke(routeColor(track.route, isSelected: isSelected), style: StrokeStyle(lineWidth: isSelected ? 6 : 4, lineCap: .round, lineJoin: .round))
                 }
 
                 if let route = selectedRoute,
@@ -125,6 +121,8 @@ struct MapView: View {
             )
             .padding(12)
         }
+        .onAppear { rebuildTracks() }
+        .onChange(of: store.rides) { _, _ in rebuildTracks() }
         .sheet(isPresented: $showAddSheet) {
             VStack(spacing: 16) {
                 Text("新增地标").font(.headline)
@@ -181,6 +179,15 @@ struct MapView: View {
             }
             .padding()
             .frame(width: 260)
+        }
+    }
+
+    func rebuildTracks() {
+        tracks = store.rides.compactMap { ride in
+            let points = store.coords(for: ride).map(wgs84ToGcj02)
+            guard !points.isEmpty else { return nil }
+            return MapTrack(id: ride.id, route: ride.route,
+                            polyline: MKPolyline(coordinates: points, count: points.count))
         }
     }
 
@@ -288,4 +295,10 @@ func cameraPosition(for points: [CLLocationCoordinate2D]) -> MapCameraPosition {
 func cameraPosition(for ride: Ride) -> MapCameraPosition {
     let points = ride.trackPoints.map { wgs84ToGcj02(CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng)) }
     return cameraPosition(for: points)
+}
+
+private struct MapTrack: Identifiable {
+    let id: String
+    let route: String
+    let polyline: MKPolyline
 }
