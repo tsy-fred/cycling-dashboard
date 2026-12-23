@@ -30,3 +30,6 @@ fit/
 # Swift
 .build/
 .swiftpm/
+
+data/daily_rides.json
+data/*.backup

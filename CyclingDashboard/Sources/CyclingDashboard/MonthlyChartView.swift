@@ -31,7 +31,7 @@ func monthlyStats(_ rides: [Ride], limit: Int = 12) -> [MonthStat] {
             key: key,
             label: monthLabel(key),
             distance: rs.reduce(0) { $0 + $1.distanceKm },
-            avgSpeed: rs.isEmpty ? 0 : rs.reduce(0) { $0 + $1.avgSpeedKmh } / Double(rs.count),
+            avgSpeed: rs.movingAverage,
             count: rs.count
         )
     }

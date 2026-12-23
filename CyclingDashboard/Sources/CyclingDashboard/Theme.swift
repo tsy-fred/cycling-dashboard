@@ -9,15 +9,18 @@ enum AppTheme {
         }
     }
 
-    static var background: Color { isDark ? Color(hex: "#14161A") : Color(hex: "#F2F2F7") }
-    static var surface: Color { isDark ? Color(hex: "#1E2127") : Color(hex: "#FFFFFF") }
+    static var background: Color { isDark ? Color(hex: "#161719") : Color(hex: "#F6F6F5") }
+    static var surface: Color { isDark ? Color(hex: "#222326") : Color(hex: "#FFFFFF") }
     static var surfaceHover: Color { isDark ? Color(hex: "#25292F") : Color(hex: "#F5F5F7") }
-    static var primary: Color { Color(hex: "#FF6B35") }
-    static var secondary: Color { Color(hex: "#00D9C0") }
+    static var primary: Color { Color(hex: "#FA681E") }
+    static var accentInk: Color { isDark ? Color(hex: "#FFA269") : Color(hex: "#AD4209") }
+    static var action: Color { Color(hex: "#BF4608") }
+    static var accentWash: Color { primary.opacity(isDark ? 0.20 : 0.105) }
+    static var secondary: Color { Color(hex: "#289D91") }
     static var accentYellow: Color { Color(hex: "#FFB800") }
     static var accentBlue: Color { Color(hex: "#3B8DFF") }
     static var text: Color { isDark ? Color(hex: "#FFFFFF") : Color(hex: "#1C1C1E") }
-    static var textMuted: Color { isDark ? Color(hex: "#8B909A") : Color(hex: "#8E8E93") }
+    static var textMuted: Color { isDark ? Color(hex: "#ADB0B9") : Color(hex: "#65666C") }
     static var border: Color { isDark ? Color(hex: "#2E333B") : Color(hex: "#D1D1D6") }
     static var success: Color { Color(hex: "#22C55E") }
     static var danger: Color { Color(hex: "#EF4444") }
@@ -30,8 +33,9 @@ extension View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AppTheme.border.opacity(0.6), lineWidth: 1)
+                    .stroke(Color.primary.opacity(0.075), lineWidth: 1)
             )
+            .shadow(color: .black.opacity(0.035), radius: 6, y: 2)
     }
 }
 

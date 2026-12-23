@@ -15,6 +15,9 @@ struct DashboardView: View {
     @State private var mapStyle: MapStyleType = .muted
     @State private var isDropTargeted = false
     @State private var showAIPanel = false
+    @State private var page: VehiclePage?
+    @State private var pinned = false
+    @State private var sessions = AnalysisSessions()
     @State private var aiPrimaryRide: Ride? = nil
 
     var selectedRides: [Ride] {
@@ -28,12 +31,18 @@ struct DashboardView: View {
         ZStack {
             HStack(spacing: 0) {
                 NavigationSplitView {
-                    SidebarView(selectedRide: $selectedRide) {
+                    SidebarView(selectedRide: $selectedRide, page: $page) {
+                        page = nil
                         selectedRide = nil
                         selectedRoute = nil
                     }
                 } detail: {
-                if let ride = selectedRide {
+                if let page {
+                    ScrollView {
+                        if page == .calendar { CommuteCalendar() }
+                        else { BikeView { showMaintenanceRecord = true } }
+                    }.navigationTitle(page.rawValue)
+                } else if let ride = selectedRide {
                     NavigationStack {
                         RideDetailView(
                             ride: ride,
@@ -67,7 +76,7 @@ struct DashboardView: View {
                 } else {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 20) {
-                            mapSection
+                            OverviewMap(selectedRoute: $selectedRoute, camera: $camera, mapStyle: $mapStyle, selectedRides: selectedRides)
                             StatsSection(rides: selectedRides, route: selectedRoute, month: $statsMonth)
                             if selectedRoute != nil {
                                 RouteTrendChart(rides: selectedRides)
@@ -114,26 +123,27 @@ struct DashboardView: View {
                 }
                 .navigationSplitViewStyle(.balanced)
 
-                if showAIPanel {
-                    AIAnalysisView(primaryRide: $aiPrimaryRide) {
-                        showAIPanel = false
-                    }
-                    .frame(width: 350)
-                    .frame(maxHeight: .infinity)
-                    .background(AppTheme.background)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(AppTheme.border.opacity(0.75), lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(AppTheme.isDark ? 0.38 : 0.16), radius: 24, x: 0, y: 10)
-                    .padding(12)
-                    .frame(width: 374)
-                    .background(AppTheme.background)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+            .inspector(isPresented: $showAIPanel) {
+                AIAnalysisView(primaryRide: $aiPrimaryRide, pinned: $pinned, sessions: sessions) {
+                    showAIPanel = false
                 }
+                .inspectorColumnWidth(min: 326, ideal: 370, max: 520)
             }
         }
+        .tint(AppTheme.accentInk)
+        .onChange(of: pinned) { _, fixed in
+            if !fixed, let selectedRide { aiPrimaryRide = selectedRide }
+        }
+        .onChange(of: selectedRide?.id) { _, _ in
+            if showAIPanel && !pinned { aiPrimaryRide = selectedRide }
+        }
+        .onChange(of: page) { _, new in
+            if new != nil { showAIPanel = false }
+        }
+        .alert("数据文件异常", isPresented: Binding(get: { store.fileError != nil }, set: { if !$0 { store.fileError = nil } })) {
+            Button("知道了") { store.fileError = nil }
+        } message: { Text(store.fileError ?? "") }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: showAIPanel)
         .dropDestination(for: URL.self) { urls, _ in
             guard let fitFile = urls.first(where: isFitFile) else { return false }
@@ -185,6 +195,9 @@ struct DashboardView: View {
             }
         }
         .onChange(of: store.loadRevision) { _, _ in
+            page = nil
+            sessions = AnalysisSessions()
+            pinned = false
             selectedRide = nil
             aiPrimaryRide = nil
             showAIPanel = false
@@ -247,44 +260,59 @@ struct DashboardView: View {
 
     func openAIPanel(for ride: Ride?) {
         if let ride {
+            pinned = false
             aiPrimaryRide = ride
         }
         showAIPanel = true
     }
 
-    var mapSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(mapTitle)
-                    .font(.dashboardTitle)
-                    .foregroundStyle(AppTheme.text)
-                    .lineLimit(1)
-                Spacer()
-            }
-            HStack {
-                Picker("路线", selection: $selectedRoute) {
-                    Text("全部路线").tag(String?.none)
-                    ForEach(store.routes, id: \.self) { route in
-                        Text(route.isEmpty ? "未命名" : route).tag(Optional(route))
-                    }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 200)
-                .help("按路线筛选地图、统计和最近骑行")
-                Spacer()
-                Text(mapSubtitle)
-                    .font(.cardLabel)
-                    .foregroundStyle(AppTheme.textMuted)
-            }
+}
 
+struct OverviewMap: View {
+    @Environment(DataStore.self) private var store
+    @Binding var selectedRoute: String?
+    @Binding var camera: MapCameraPosition
+    @Binding var mapStyle: MapStyleType
+    let selectedRides: [Ride]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "map.fill")
+                    .font(.title2).foregroundStyle(AppTheme.accentInk)
+                    .frame(width: 42, height: 42).background(AppTheme.accentWash, in: .rect(cornerRadius: 13))
+                Text(selectedRoute == nil ? "骑行总览" : mapTitle)
+                    .font(.dashboardTitle).lineLimit(1)
+                Spacer()
+                Text(mapSubtitle).font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(.secondary)
+            }
             MapView(store: store, selectedRoute: selectedRoute, camera: $camera, mapStyle: $mapStyle)
-                .frame(height: 420)
+                .frame(height: 366)
+                .overlay(alignment: .topLeading) {
+                    Menu {
+                        Picker("路线", selection: $selectedRoute) {
+                            Text("全部路线").tag(String?.none)
+                            ForEach(store.routes, id: \.self) { route in
+                                Text(route.isEmpty ? "未命名" : route).tag(Optional(route))
+                            }
+                        }.pickerStyle(.inline)
+                    } label: {
+                        Label(mapTitle, systemImage: "line.3.horizontal.decrease")
+                            .font(.callout.weight(.semibold)).lineLimit(1)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .frame(width: 132, height: 31)
+                    .padding(.horizontal, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
+                    .padding(14).help("筛选路线和统计")
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .stroke(AppTheme.border.opacity(0.6), lineWidth: 1)
                 )
-                .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
+                .shadow(color: .black.opacity(0.08), radius: 5, x: 0, y: 2)
         }
     }
 

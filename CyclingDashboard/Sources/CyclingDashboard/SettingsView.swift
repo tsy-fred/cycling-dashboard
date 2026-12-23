@@ -29,6 +29,7 @@ struct SettingsView: View {
             dataTab
                 .tabItem { Label("数据", systemImage: "externaldrive") }
         }
+        .tint(AppTheme.accentInk)
         .frame(width: 760, height: 650)
         .preferredColorScheme(selectedAppearance.colorScheme)
         .onChange(of: appearanceRaw) { _, newValue in
@@ -45,7 +46,7 @@ struct SettingsView: View {
             Button("取消", role: .cancel) {}
             Button("恢复默认", role: .destructive) { store.resetMaintenanceDefaults() }
         } message: {
-            Text("自定义项目、完成记录和你调整过的周期都会被重置。")
+            Text("自定义项目、保养历史、完成记录和你调整过的周期都会被重置。")
         }
         .alert("删除自定义保养项目？", isPresented: Binding(
             get: { ruleToDelete != nil },
@@ -79,6 +80,8 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(AppTheme.textMuted)
             }
+
+            CommutePreferences()
 
             Section("看板") {
                 Toggle("显示侧边栏保养提醒", isOn: $showMaintenanceReminders)
@@ -366,5 +369,46 @@ private struct MaintenanceRuleEditor: View {
             Text(unit)
                 .foregroundStyle(AppTheme.textMuted)
         }
+    }
+}
+
+struct CommutePreferences: View {
+    @AppStorage("dailyKm") private var dailyKm = Commute.defaultDistance
+    @State private var draft = ""
+    @FocusState private var editing: Bool
+
+    private var distance: Double? {
+        Commute.parseDistance(draft)
+    }
+
+    var body: some View {
+        Section("日常通勤") {
+            LabeledContent {
+                HStack(spacing: 8) {
+                    TextField("公里数", text: $draft)
+                        .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
+                        .frame(width: 88).focused($editing)
+                        .onSubmit { commit() }
+                        .onChange(of: editing) { _, active in if !active { commit() } }
+                    Text("km").foregroundStyle(.secondary)
+                    Button("应用") { commit() }.disabled(distance == nil || distance == dailyKm)
+                }
+            } label: {
+                Label("每日默认距离", systemImage: "bicycle").foregroundStyle(AppTheme.accentInk)
+            }
+            if distance == nil {
+                Label("请输入至少 0.001 km 的距离，当前仍为 \(dailyKm.formatted()) km。", systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+            } else {
+                Text("按一天的往返总里程填写。侧栏快捷记录和日历使用此值，已记录的里程保持不变。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { draft = String(dailyKm) }
+        .onChange(of: dailyKm) { _, new in draft = String(new) }
+    }
+
+    private func commit() {
+        if let distance { dailyKm = distance }
     }
 }

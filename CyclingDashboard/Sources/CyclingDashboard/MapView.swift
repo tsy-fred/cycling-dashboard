@@ -109,17 +109,15 @@ struct MapView: View {
                             .foregroundStyle(mapStyle == style ? .white : AppTheme.text)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(mapStyle == style ? AppTheme.primary : AppTheme.surface.opacity(0.85))
+                            .background(mapStyle == style ? AppTheme.action : Color.clear)
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(AppTheme.border, lineWidth: 1)
-            )
-            .padding(12)
+            .clipShape(Capsule())
+            .background(.regularMaterial, in: Capsule())
+            .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
+            .padding(14)
         }
         .onAppear { rebuildTracks() }
         .onChange(of: store.rides) { _, _ in rebuildTracks() }

@@ -20,11 +20,9 @@ struct RideDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20, pinnedViews: [.sectionHeaders]) {
                 header
-                if !savedAINotes.isEmpty {
-                    aiNotesSection
-                }
                 statsGrid
-                hrZonesView
+                if ride.avgHr > 0 { hrZonesView }
+                if !savedAINotes.isEmpty { aiNotesSection }
                 Section {
                     ChartsView(ride: ride, selectedTrackIndex: $selectedTrackIndex)
                 } header: {
@@ -222,36 +220,9 @@ struct RideDetailView: View {
     }
 
     var statsGrid: some View {
-        let stats: [(String, String, String, Color)] = [
-            ("距离", String(format: "%.1f", ride.distanceKm), "km", AppTheme.primary),
-            ("用时", formatTime(ride.movingTimeMin), "", AppTheme.secondary),
-            ("均速", String(format: "%.1f", ride.avgSpeedKmh), "km/h", AppTheme.accentBlue),
-            ("极速", String(format: "%.1f", ride.maxSpeedKmh), "km/h", AppTheme.accentYellow),
-            ("均心", String(format: "%.0f", ride.avgHr), "bpm", Color.pink),
-            ("最高心", String(format: "%.0f", ride.maxHr), "bpm", AppTheme.danger),
-            ("爬升", String(format: "%.0f", ride.elevGainM), "m", AppTheme.success),
-            ("消耗", String(format: "%.0f", ride.calories), "kcal", AppTheme.danger),
-        ]
-
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 12) {
-            ForEach(stats, id: \.0) { item in
-                StatBox(value: item.1, unit: item.2, label: item.0, icon: statIcon(for: item.0), color: item.3)
-            }
-        }
-    }
-
-    func statIcon(for label: String) -> String {
-        switch label {
-        case "距离": return "bicycle"
-        case "用时": return "clock"
-        case "均速": return "speedometer"
-        case "极速": return "gauge.with.dots.needle.67percent"
-        case "均心": return "heart"
-        case "最高心": return "heart.fill"
-        case "爬升": return "mountain.2"
-        case "消耗": return "flame"
-        default: return "star"
-        }
+        RideMetrics(distance: ride.distanceKm, minutes: ride.movingTimeMin, average: ride.avgSpeedKmh,
+                    peak: ride.maxSpeedKmh, heart: ride.avgHr, climb: ride.elevGainM,
+                    calories: ride.calories, peakHeart: ride.maxHr)
     }
 
     var hrZonesView: some View {

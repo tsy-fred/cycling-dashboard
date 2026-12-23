@@ -33,11 +33,11 @@ struct CyclingDashboardApp: App {
             DashboardView()
                 .environment(store)
                 .frame(minWidth: 1080, minHeight: 760)
-                .alert("清空所有数据？", isPresented: $showClearConfirm) {
+                .alert("清空正式骑行和地标？", isPresented: $showClearConfirm) {
                     Button("取消", role: .cancel) {}
                     Button("清空", role: .destructive) { store.clearAll() }
                 } message: {
-                    Text("\(store.rides.count) 条骑行记录和 \(store.locations.count) 个地标将被移除，不可撤销")
+                    Text("\(store.rides.count) 条骑行记录和 \(store.locations.count) 个地标将被移除。保留通勤与保养记录。")
                 }
                 .alert("Obsidian 同步", isPresented: $showSyncResult) {
                     Button("好", role: .cancel) {}
@@ -75,7 +75,7 @@ struct CyclingDashboardApp: App {
 
                 Divider()
 
-                Button("清空数据", role: .destructive) {
+                Button("清空正式骑行和地标", role: .destructive) {
                     showClearConfirm = true
                 }
                 .keyboardShortcut("D", modifiers: [.command, .shift])

@@ -1,8 +1,17 @@
 import SwiftUI
 import AppKit
 
+final class AnalysisSessions {
+    var conversations: [[String]: (messages: [AIMessage], draft: String, saved: Set<UUID>)] = [:]
+    var selection: [String: Set<String>] = [:]
+}
+
 struct AIAnalysisView: View {
     @Binding var primaryRide: Ride?
+    @Binding var pinned: Bool
+    let sessions: AnalysisSessions
+    @State private var activeKey: [String] = []
+
     var onClose: () -> Void
 
     @Environment(DataStore.self) private var store
@@ -50,6 +59,7 @@ struct AIAnalysisView: View {
         .background(AppTheme.background)
         .sheet(isPresented: $showPrimaryPicker) {
             AIPrimaryRidePicker(rides: store.rides) { ride in
+                pinned = true
                 primaryRide = ride
             }
         }
@@ -62,13 +72,15 @@ struct AIAnalysisView: View {
                 ) { selection in
                     guard selection != selectedRideIDs else { return }
                     selectedRideIDs = selection
-                    restartAnalysis()
+                    switchContext()
                 }
             }
         }
         .task(id: primaryRide?.id) {
-            selectedRideIDs = Set(primaryRide.map { [$0.id] } ?? [])
-            restartAnalysis()
+            if let primaryRide {
+                selectedRideIDs = (sessions.selection[primaryRide.id] ?? [primaryRide.id]).intersection(store.rides.map(\.id))
+            } else { selectedRideIDs = [] }
+            switchContext()
         }
         .onChange(of: store.rides.map(\.id)) { _, ids in
             if let primaryRide, !ids.contains(primaryRide.id) {
@@ -77,21 +89,27 @@ struct AIAnalysisView: View {
                 messages = []
             } else if !selectedRideIDs.isSubset(of: Set(ids)) {
                 selectedRideIDs.formIntersection(Set(ids))
-                restartAnalysis()
+                switchContext()
             }
         }
-        .onDisappear { stopRequest() }
+        .onDisappear { cacheConversation() }
     }
 
     private var panelHeader: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "sparkles")
-                    .foregroundStyle(AppTheme.secondary)
+                    .foregroundStyle(AppTheme.accentInk)
                 Text("AI 骑行分析")
                     .font(.sectionTitle)
                     .foregroundStyle(AppTheme.text)
                 Spacer()
+                Button {
+                    pinned.toggle()
+                } label: {
+                    Label(pinned ? "取消固定" : "固定分析对象", systemImage: pinned ? "pin.fill" : "pin")
+                        .labelStyle(.iconOnly)
+                }.buttonStyle(.plain).help(pinned ? "取消固定" : "固定分析对象")
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                 }
@@ -118,7 +136,8 @@ struct AIAnalysisView: View {
                     .disabled(isSending)
 
                     Button {
-                        restartAnalysis()
+                        messages = []
+                        requestAnalysis()
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -153,6 +172,34 @@ struct AIAnalysisView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     privacyBanner
                     analysisScope
+                    if let main = selectedRides.first {
+                        if selectedRides.count == 2 {
+                            let other = selectedRides[1]
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label("本次变化", systemImage: "arrow.left.arrow.right")
+                                    .font(.headline).foregroundStyle(AppTheme.accentInk)
+                                VStack(spacing: 8) {
+                                    LabeledContent("里程", value: String(format: "%+.1f km", main.distanceKm - other.distanceKm))
+                                    LabeledContent("均速", value: String(format: "%+.1f km/h", main.avgSpeedKmh - other.avgSpeedKmh))
+                                    if main.avgHr > 0 && other.avgHr > 0 {
+                                        LabeledContent("心率", value: String(format: "%+.0f bpm", main.avgHr - other.avgHr))
+                                    }
+                                }.monospacedDigit()
+                            }.padding(14).background(AppTheme.accentWash, in: .rect(cornerRadius: 13))
+                        }
+                        if let previous = store.rides.filter({ !$0.route.isEmpty && $0.route == main.route && ridePrecedes($0, main) }).max(by: ridePrecedes),
+                           selectedRideIDs == [main.id] {
+                            Button("对比同路线上一次 · " + previous.date) {
+                                selectedRideIDs = [main.id, previous.id]
+                                switchContext()
+                            }.disabled(isSending)
+                        }
+                        if messages.isEmpty && !isSending && errorMessage == nil {
+                            Button { requestAnalysis() } label: {
+                                Label("开始 AI 分析", systemImage: "sparkles").frame(maxWidth: .infinity)
+                            }.buttonStyle(.borderedProminent).controlSize(.large).tint(AppTheme.action)
+                        }
+                    }
                     ForEach(messages) { message in
                         messageBubble(message)
                             .id(message.id)
@@ -200,7 +247,7 @@ struct AIAnalysisView: View {
     private var privacyBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: provider == .ollama ? "desktopcomputer" : "lock.shield")
-                .foregroundStyle(AppTheme.secondary)
+                .foregroundStyle(AppTheme.accentInk)
             Text(dataScopeLabel)
                 .font(.caption)
                 .foregroundStyle(AppTheme.textMuted)
@@ -290,6 +337,7 @@ struct AIAnalysisView: View {
             TextField("继续追问…", text: $input, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...4)
+                .disabled(isSending)
                 .onSubmit { sendInput() }
             if isSending {
                 Button("停止") { stopRequest() }
@@ -310,15 +358,21 @@ struct AIAnalysisView: View {
         .background(AppTheme.surface)
     }
 
-    private func restartAnalysis() {
+    private func cacheConversation() {
         stopRequest()
-        messages = []
-        savedMessageIDs = []
+        guard let primary = activeKey.first else { return }
+        sessions.selection[primary] = Set(activeKey)
+        sessions.conversations[activeKey] = (messages, input, savedMessageIDs)
+    }
+
+    private func switchContext() {
+        cacheConversation()
+        activeKey = selectedRides.map(\.id)
+        let previous = sessions.conversations[activeKey]
+        messages = previous?.messages ?? []
+        input = previous?.draft ?? ""
+        savedMessageIDs = previous?.saved ?? []
         copiedMessageID = nil
-        pendingQuestion = nil
-        input = ""
-        errorMessage = nil
-        requestAnalysis()
     }
 
     private func copyMessage(_ message: AIMessage) {
@@ -532,7 +586,7 @@ private struct AIComparisonRidePicker: View {
 private func rideLabel(_ ride: Ride, symbol: String) -> some View {
     HStack(spacing: 12) {
         Image(systemName: symbol)
-            .foregroundStyle(AppTheme.secondary)
+            .foregroundStyle(AppTheme.accentInk)
             .font(.title3)
         VStack(alignment: .leading, spacing: 3) {
             Text(ride.route.isEmpty ? "未命名路线" : ride.route)

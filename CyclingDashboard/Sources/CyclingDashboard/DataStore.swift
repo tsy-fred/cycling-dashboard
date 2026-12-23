@@ -5,6 +5,11 @@ import MapKit
 @Observable
 final class DataStore {
     var rides: [Ride] = []
+    var commutes: [Commute] = []
+    var history: [ServiceEntry] = []
+    var unreadable: Set<URL> = []
+    var fileError: String?
+    var deletedRide: Ride?
     var loadRevision = 0
     var locations: [Location] = []
     var routeColors: [String: String] = [:]
@@ -59,7 +64,7 @@ final class DataStore {
     var processedURL: URL { projectRoot.appendingPathComponent("__processed__") }
 
     var totalDistanceKm: Double {
-        rides.reduce(0) { $0 + $1.distanceKm }
+        commuteKm + rides.reduce(0) { $0 + $1.distanceKm }
     }
 
     var totalRideHours: Double {
@@ -72,7 +77,7 @@ final class DataStore {
         let dates = rides.compactMap { ride in
             formatter.date(from: "\(ride.date) \(ride.startTime ?? "00:00")")
         }
-        return dates.min() ?? Date()
+        return (dates + commutes.map(\.date)).min() ?? Date()
     }
 
     func rideDate(_ ride: Ride) -> Date? {
@@ -82,7 +87,7 @@ final class DataStore {
     }
 
     func rideTotals(at date: Date) -> (distanceKm: Double, rideHours: Double) {
-        rides.reduce(into: (distanceKm: 0, rideHours: 0)) { totals, ride in
+        rides.reduce(into: (distanceKm: commutes.filter { $0.date <= date }.reduce(0.0) { $0 + $1.km }, rideHours: 0.0)) { totals, ride in
             guard let rideDate = rideDate(ride), rideDate <= date else { return }
             totals.distanceKm += ride.distanceKm
             totals.rideHours += ride.movingTimeMin / 60
@@ -114,6 +119,10 @@ final class DataStore {
     }
 
     func load() {
+        unreadable = []
+        deletedRide = nil
+        history = []
+        loadCommutes()
         loadRides()
         loadLocations()
         loadDismissedAutoCoords()
@@ -138,7 +147,7 @@ final class DataStore {
             routeOrder = decoded.routeOrder
             rebuildCoordsCache()
         } catch {
-            print("load rides failed: \(error)")
+            blockWrite(ridesURL, error)
         }
     }
 
@@ -162,11 +171,12 @@ final class DataStore {
             let data = try Data(contentsOf: locationsURL)
             locations = try JSONDecoder().decode([Location].self, from: data)
         } catch {
-            print("load locations failed: \(error)")
+            blockWrite(locationsURL, error)
         }
     }
 
-    func saveRides() {
+    @discardableResult
+    func saveRides() -> Bool {
         do {
             try FileManager.default.createDirectory(at: dataURL, withIntermediateDirectories: true)
             let payload = RidesData(
@@ -177,9 +187,12 @@ final class DataStore {
                 records: rides
             )
             let data = try JSONEncoder().encode(payload)
-            try data.write(to: ridesURL, options: .atomic)
+            try writeSnapshot(data, to: ridesURL)
+            refreshBaselines()
+            return true
         } catch {
-            print("save rides failed: \(error)")
+            fileError = "骑行未保存。\(error.localizedDescription)"
+            return false
         }
     }
 
@@ -187,9 +200,9 @@ final class DataStore {
         do {
             try FileManager.default.createDirectory(at: dataURL, withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(locations)
-            try data.write(to: locationsURL, options: .atomic)
+            try writeSnapshot(data, to: locationsURL)
         } catch {
-            print("save locations failed: \(error)")
+            fileError = "地标未保存。\(error.localizedDescription)"
         }
     }
 
@@ -221,17 +234,17 @@ final class DataStore {
                     baselineDate: firstRideDate
                 ).rules
             }
-            for idx in maintenanceRules.indices where !maintenanceRules[idx].hasRecordedCompletion {
-                maintenanceRules[idx].lastCompletedAt = firstRideDate
-                maintenanceRules[idx].lastCompletedDistanceKm = 0
-                maintenanceRules[idx].lastCompletedHours = 0
+            history = decoded.history ?? maintenanceRules.compactMap { rule in
+                guard rule.hasRecordedCompletion, let date = rule.lastCompletedAt else { return nil }
+                return ServiceEntry(ruleID: rule.id, title: rule.title, date: date)
             }
+            refreshBaselines()
             syncChainLubeInterval()
             if decoded.version < 2 {
                 saveMaintenance()
             }
         } catch {
-            print("load maintenance failed: \(error)")
+            blockWrite(maintenanceURL, error)
         }
     }
 
@@ -273,16 +286,19 @@ final class DataStore {
         return migrated
     }
 
-    func saveMaintenance() {
+    @discardableResult
+    func saveMaintenance() -> Bool {
         do {
             try FileManager.default.createDirectory(at: dataURL, withIntermediateDirectories: true)
-            let payload = MaintenanceData(preferences: maintenancePreferences, rules: maintenanceRules)
+            let payload = MaintenanceData(history: history, preferences: maintenancePreferences, rules: maintenanceRules)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(payload)
-            try data.write(to: maintenanceURL, options: .atomic)
+            try writeSnapshot(data, to: maintenanceURL)
+            return true
         } catch {
-            print("save maintenance failed: \(error)")
+            fileError = "保养未保存。\(error.localizedDescription)"
+            return false
         }
     }
 
@@ -322,7 +338,18 @@ final class DataStore {
 
     func updateMaintenanceRule(_ rule: MaintenanceRule) {
         guard let idx = maintenanceRules.firstIndex(where: { $0.id == rule.id }) else { return }
+        let old = maintenanceRules[idx]
         maintenanceRules[idx] = rule
+        if old.lastCompletedAt != rule.lastCompletedAt || old.hasRecordedCompletion != rule.hasRecordedCompletion {
+            if old.hasRecordedCompletion, let i = history.lastIndex(where: { $0.ruleID == old.id && $0.date == old.lastCompletedAt }) {
+                history.remove(at: i)
+            }
+            if rule.hasRecordedCompletion, let date = rule.lastCompletedAt {
+                history.append(ServiceEntry(ruleID: rule.id, title: rule.title, date: date))
+            }
+            maintenanceRules[idx].timerRestarted = !rule.hasRecordedCompletion
+            refreshBaselines()
+        }
         if rule.id == "chain_lube", let intervalKm = rule.intervalKm {
             updateChainLubeInterval(intervalKm)
         } else {
@@ -332,12 +359,21 @@ final class DataStore {
 
     func completeMaintenance(id: String, at date: Date = Date()) {
         guard let idx = maintenanceRules.firstIndex(where: { $0.id == id }) else { return }
+        let prior = maintenanceRules[idx]
+        if let last = maintenanceRules[idx].lastCompletedAt,
+           (maintenanceRules[idx].hasRecordedCompletion || maintenanceRules[idx].timerRestarted == true), date < last {
+            history.append(ServiceEntry(ruleID: id, title: maintenanceRules[idx].title, date: date))
+            if !saveMaintenance() { history.removeLast() }
+            return
+        }
         let totals = rideTotals(at: date)
         maintenanceRules[idx].lastCompletedAt = date
         maintenanceRules[idx].lastCompletedDistanceKm = totals.distanceKm
         maintenanceRules[idx].lastCompletedHours = totals.rideHours
         maintenanceRules[idx].hasRecordedCompletion = true
-        saveMaintenance()
+        maintenanceRules[idx].timerRestarted = false
+        history.append(ServiceEntry(ruleID: id, title: maintenanceRules[idx].title, date: date))
+        if !saveMaintenance() { history.removeLast(); maintenanceRules[idx] = prior }
     }
 
     func recordMaintenance(id: String, at date: Date = Date()) {
@@ -346,11 +382,9 @@ final class DataStore {
 
     func updateMaintenanceDate(id: String, date: Date) {
         guard let idx = maintenanceRules.firstIndex(where: { $0.id == id }) else { return }
-        let totals = rideTotals(at: date)
-        maintenanceRules[idx].lastCompletedAt = date
-        maintenanceRules[idx].lastCompletedDistanceKm = totals.distanceKm
-        maintenanceRules[idx].lastCompletedHours = totals.rideHours
-        saveMaintenance()
+        var rule = maintenanceRules[idx]
+        rule.lastCompletedAt = date
+        updateMaintenanceRule(rule)
     }
 
     func resetMaintenanceRule(id: String) {
@@ -360,6 +394,7 @@ final class DataStore {
         maintenanceRules[idx].lastCompletedAt = now
         maintenanceRules[idx].lastCompletedDistanceKm = totals.distanceKm
         maintenanceRules[idx].lastCompletedHours = totals.rideHours
+        maintenanceRules[idx].timerRestarted = true
         maintenanceRules[idx].hasRecordedCompletion = false
         saveMaintenance()
     }
@@ -370,6 +405,7 @@ final class DataStore {
             totalRideHours: totalRideHours,
             baselineDate: firstRideDate
         )
+        history = []
         maintenancePreferences = defaults.preferences
         maintenanceRules = defaults.rules
         saveMaintenance()
@@ -448,7 +484,10 @@ final class DataStore {
         return "#666"
     }
 
-    func addRide(_ ride: Ride) {
+    @discardableResult
+    func addRide(_ ride: Ride) -> Bool {
+        let colors = routeColors
+        let order = routeOrder
         rides.append(ride)
         coordsCache[ride.id] = ride.trackPoints.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
         if !routeOrder.contains(ride.route) {
@@ -457,13 +496,22 @@ final class DataStore {
         if routeColors[ride.route] == nil {
             routeColors[ride.route] = defaultColor(for: ride.route)
         }
-        saveRides()
+        guard saveRides() else {
+            rides.removeLast()
+            coordsCache.removeValue(forKey: ride.id)
+            routeColors = colors
+            routeOrder = order
+            return false
+        }
+        return true
     }
 
     func deleteRide(id: String) {
-        rides.removeAll { $0.id == id }
+        guard let index = rides.firstIndex(where: { $0.id == id }) else { return }
+        let removed = rides.remove(at: index)
+        guard saveRides() else { rides.insert(removed, at: index); return }
+        deletedRide = removed
         coordsCache.removeValue(forKey: id)
-        saveRides()
     }
 
     func updateRideRoute(id: String, route: String) {
@@ -497,7 +545,7 @@ final class DataStore {
             comparisonRideIDs: comparisonRideIDs
         )
         rides[idx].aiNotes.insert(note, at: 0)
-        saveRides()
+        guard saveRides() else { rides[idx].aiNotes.removeFirst(); return nil }
         return note
     }
 
@@ -643,6 +691,7 @@ final class DataStore {
     }
 
     func clearAll() {
+        deletedRide = nil
         rides = []
         locations = []
         routeColors = [:]
@@ -684,7 +733,7 @@ final class DataStore {
             endLng: parsed.endLng,
             loopSegment: parsed.loopSegment
         )
-        addRide(ride)
+        guard addRide(ride) else { return }
 
         do {
             try FileManager.default.createDirectory(at: processedURL, withIntermediateDirectories: true)

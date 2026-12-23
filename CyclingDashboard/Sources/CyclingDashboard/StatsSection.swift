@@ -16,32 +16,25 @@ struct StatsSection: View {
 
     var totalDistance: Double { filtered.reduce(0) { $0 + $1.distanceKm } }
     var totalTime: Double { filtered.reduce(0) { $0 + $1.movingTimeMin } }
-    var avgSpeed: Double { filtered.isEmpty ? 0 : filtered.reduce(0) { $0 + $1.avgSpeedKmh } / Double(filtered.count) }
+    var avgSpeed: Double { filtered.movingAverage }
     var maxSpeed: Double { filtered.map { $0.maxSpeedKmh }.max() ?? 0 }
     var totalElev: Double { filtered.reduce(0) { $0 + $1.elevGainM } }
     var totalCalories: Double { filtered.reduce(0) { $0 + $1.calories } }
-    var avgHr: Double { filtered.isEmpty ? 0 : filtered.reduce(0) { $0 + $1.avgHr } / Double(filtered.count) }
+    var avgHr: Double { let valid = filtered.filter { $0.avgHr > 0 }; return valid.reduce(0) { $0 + $1.avgHr } / Double(max(1, valid.count)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(route == nil ? "总览" : "路线统计")
+                Text(route == nil ? "骑行统计" : "路线统计")
                     .font(.sectionTitle)
                     .foregroundStyle(AppTheme.text)
                 Spacer()
                 monthPicker
             }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 12) {
-                StatBox(value: String(format: "%.1f", totalDistance), unit: "km", label: "总距离", icon: "bicycle", color: AppTheme.primary)
-                StatBox(value: formatTime(totalTime), unit: "", label: "总用时", icon: "clock", color: AppTheme.secondary)
-                StatBox(value: String(format: "%.1f", avgSpeed), unit: "km/h", label: "均速", icon: "speedometer", color: AppTheme.accentBlue)
-                StatBox(value: String(format: "%.1f", maxSpeed), unit: "km/h", label: "极速", icon: "gauge.with.dots.needle.67percent", color: AppTheme.accentYellow)
-                StatBox(value: String(format: "%.0f", totalElev), unit: "m", label: "爬升", icon: "mountain.2", color: AppTheme.success)
-                StatBox(value: String(format: "%.0f", totalCalories), unit: "kcal", label: "消耗", icon: "flame", color: AppTheme.danger)
-                StatBox(value: String(format: "%.0f", avgHr), unit: "bpm", label: "平均心率", icon: "heart.fill", color: Color.pink)
-                StatBox(value: "\(filtered.count)", unit: "次", label: "骑行次数", icon: "figure.outdoor.cycle", color: AppTheme.secondary)
-            }
+            RideMetrics(distance: totalDistance, minutes: totalTime, average: avgSpeed,
+                        peak: maxSpeed, heart: avgHr, climb: totalElev, calories: totalCalories,
+                        count: filtered.count)
         }
     }
 
@@ -55,60 +48,60 @@ struct StatsSection: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                Text(month.map { monthLabel($0) } ?? "总计")
-                    .font(.cardLabel)
-                    .foregroundStyle(AppTheme.text)
-                Image(systemName: "chevron.down")
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.textMuted)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(AppTheme.surface)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(AppTheme.border, lineWidth: 1)
-            )
+            Label(month.map { monthLabel($0) } ?? "全部时间", systemImage: "calendar")
+                .font(.callout.weight(.medium)).foregroundStyle(AppTheme.accentInk)
         }
-        .menuStyle(.button)
+        .menuStyle(.borderlessButton).fixedSize()
     }
 }
 
-struct StatBox: View {
-    var value: String
-    var unit: String
-    var label: String
-    var icon: String
-    var color: Color
+struct RideMetrics: View {
+    let distance, minutes, average, peak, heart, climb, calories: Double
+    var count: Int?
+    var peakHeart: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: icon)
-                    .foregroundStyle(color)
-                    .font(.title3)
-                Spacer()
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                metric("里程", "bicycle", String(format: "%.1f", distance), "km", featured: true)
+                metric("移动时间", "clock", formatTime(minutes), "")
+                metric("平均速度", "speedometer", String(format: "%.1f", average), "km/h")
+                metric("平均心率", "heart", heart > 0 ? String(format: "%.0f", heart) : "—", "bpm")
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.cardValue)
-                    .foregroundStyle(AppTheme.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                if !unit.isEmpty {
-                    Text(unit)
-                        .font(.cardLabel)
-                        .foregroundStyle(AppTheme.textMuted)
+            Divider()
+            HStack(spacing: 12) {
+                if let count {
+                    minor("骑行", "\(count) 次")
+                } else {
+                    minor("最高心率", (peakHeart ?? 0) > 0 ? String(format: "%.0f bpm", peakHeart ?? 0) : "—")
                 }
+                minor("爬升", String(format: "%.0f m", climb))
+                minor("极速", String(format: "%.1f km/h", peak))
+                minor("消耗", String(format: "%.0f kcal", calories))
             }
-            Text(label.uppercased())
-                .font(.cardLabel)
-                .foregroundStyle(AppTheme.textMuted)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .monospacedDigit()
+        .padding(.horizontal, 20).padding(.vertical, 17)
+        .background(LinearGradient(colors: [AppTheme.primary.opacity(0.085), .clear], startPoint: .leading, endPoint: .center))
         .cardStyle()
+    }
+
+    private func minor(_ label: String, _ value: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { Text(label).foregroundStyle(.secondary); Text(value).fontWeight(.medium) }.fixedSize()
+            VStack(alignment: .leading) { Text(label).foregroundStyle(.secondary); Text(value) }
+        }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func metric(_ label: String, _ icon: String, _ value: String, _ unit: String, featured: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label(label, systemImage: icon).font(.callout.weight(.medium))
+                .foregroundStyle(featured ? AppTheme.accentInk : AppTheme.textMuted)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(.system(size: 29, weight: .semibold, design: .rounded))
+                    .foregroundStyle(featured ? AppTheme.accentInk : AppTheme.text)
+                if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
+            }.lineLimit(1).minimumScaleFactor(0.58)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

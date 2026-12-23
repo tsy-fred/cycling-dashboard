@@ -61,6 +61,7 @@ struct MaintenanceRule: Codable, Identifiable, Hashable {
     var lastCompletedHours: Double
     var enabled: Bool
     var isBuiltIn: Bool
+    var timerRestarted: Bool?
     var hasRecordedCompletion: Bool = false
     var showInDashboard: Bool = true
 
@@ -68,7 +69,7 @@ struct MaintenanceRule: Codable, Identifiable, Hashable {
         case id, title, category, icon, note
         case intervalKm, intervalDays, intervalHours
         case lastCompletedAt, lastCompletedDistanceKm, lastCompletedHours
-        case enabled, isBuiltIn, hasRecordedCompletion, showInDashboard
+        case timerRestarted, enabled, isBuiltIn, hasRecordedCompletion, showInDashboard
     }
 
     init(from decoder: Decoder) throws {
@@ -86,6 +87,7 @@ struct MaintenanceRule: Codable, Identifiable, Hashable {
         lastCompletedHours = try container.decodeIfPresent(Double.self, forKey: .lastCompletedHours) ?? 0
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         isBuiltIn = try container.decodeIfPresent(Bool.self, forKey: .isBuiltIn) ?? false
+        timerRestarted = try container.decodeIfPresent(Bool.self, forKey: .timerRestarted)
         hasRecordedCompletion = try container.decodeIfPresent(Bool.self, forKey: .hasRecordedCompletion) ?? false
         showInDashboard = try container.decodeIfPresent(Bool.self, forKey: .showInDashboard) ?? true
     }
@@ -207,6 +209,7 @@ struct MaintenanceRule: Codable, Identifiable, Hashable {
 }
 
 struct MaintenanceData: Codable {
+    var history: [ServiceEntry]?
     var version: Int = 2
     var preferences: MaintenancePreferences = MaintenancePreferences()
     var rules: [MaintenanceRule] = []
