@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 
-APP_NAME="CyclingDashboard"
+APP_NAME="Cycling Catalog"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/.build/release"
 APP_PATH="$BUILD_DIR/$APP_NAME.app"

@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -e
 
-APP_NAME="CyclingDashboard"
+APP_NAME="Cycling Catalog"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG="${1:-release}"   # 用法: ./build-app.sh [debug|release]
 BUILD_DIR="$PROJECT_DIR/.build/$CONFIG"
@@ -18,7 +18,7 @@ fi
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
-cp "$BUILD_DIR/$APP_NAME" "$APP_DIR/Contents/MacOS/"
+cp "$BUILD_DIR/CyclingDashboard" "$APP_DIR/Contents/MacOS/"
 
 ICON_PNG="$PROJECT_DIR/.build/AppIcon.png"
 ICONSET="$PROJECT_DIR/.build/AppIcon.iconset"
@@ -44,7 +44,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
     <key>CFBundleIconFile</key>
     <string>AppIcon.icns</string>
     <key>CFBundleName</key>
-    <string>CyclingDashboard</string>
+    <string>Cycling Catalog</string>
+    <key>CFBundleDisplayName</key>
+    <string>Cycling Catalog</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -64,4 +66,4 @@ EOF
 codesign --force --deep --sign - "$APP_DIR"
 
 echo "Built ($CONFIG): $APP_DIR"
-echo "打开: open $APP_DIR"
+echo "打开: open \"$APP_DIR\""

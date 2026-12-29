@@ -1,4 +1,4 @@
-#  骑行记录看板
+# Cycling Catalog（CC）
 
 > **Vibe Coding 作品** — 从浏览器原型演进为原生 macOS 应用。
 
@@ -50,7 +50,7 @@ cd CyclingDashboard
 # 发布
 ./build-app.sh
 
-# 从 Finder 打开 .build/release/CyclingDashboard.app
+# 从 Finder 打开 .build/release/Cycling Catalog.app
 # 首次运行通过「项目 > 选择项目文件夹」指向仓库根目录
 ```
 
@@ -74,7 +74,7 @@ cd CyclingDashboard
 ./verify-app.sh
 ```
 
-这个命令会先运行自动测试，再生成调试版 `.build/debug/CyclingDashboard.app`。
+这个命令会先运行自动测试，再生成调试版 `.build/debug/Cycling Catalog.app`。
 
 在 Xcode 中：
 
@@ -90,7 +90,7 @@ cd CyclingDashboard
 ./package-dmg.sh
 ```
 
-脚本会构建自带图标的 Release App，并覆盖生成最新的 `.build/CyclingDashboard-macOS.dmg`。
+脚本会构建自带图标的 Release App，并覆盖生成最新的 `.build/Cycling Catalog-macOS.dmg`。
 
 当前工程是 Swift Package，Xcode 的 Archive 会将它视为可执行程序归档到 `Products/usr/local/bin`，不会自动生成标准 macOS App 或 DMG。日常开发仍可使用 Xcode；发布时使用上述脚本。
 

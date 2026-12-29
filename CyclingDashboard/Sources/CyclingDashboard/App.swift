@@ -29,7 +29,7 @@ struct CyclingDashboardApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("Cycling Catalog") {
             DashboardView()
                 .environment(store)
                 .frame(minWidth: 1080, minHeight: 760)
