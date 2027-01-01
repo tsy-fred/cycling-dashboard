@@ -12,11 +12,9 @@ def main() -> None:
 
     master_path = Path(sys.argv[1])
     iconset_dir = Path(sys.argv[2])
-    master_path.parent.mkdir(parents=True, exist_ok=True)
     iconset_dir.mkdir(parents=True, exist_ok=True)
 
-    image = Image.open(Path(__file__).parent / "Assets" / "AppIcon.png").convert("RGBA")
-    image.save(master_path)
+    image = Image.open(master_path).convert("RGBA")
 
     for size in (16, 32, 128, 256, 512):
         image.resize((size, size), Image.Resampling.LANCZOS).save(
