@@ -1,5 +1,9 @@
 import SwiftUI
 
+private enum VehicleMetrics {
+    static let dayCornerRadius: CGFloat = 8
+}
+
 enum VehiclePage: String, Identifiable {
     case calendar = "骑行日历", bike = "我的单车"
     var id: String { rawValue }
@@ -56,7 +60,11 @@ struct CommuteCalendar: View {
             }.labelStyle(.iconOnly)
             VStack(spacing: 14) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 7), spacing: 6) {
-                ForEach(Array("一二三四五六日"), id: \.self) { day in Text(String(day)).foregroundStyle(.secondary) }
+                ForEach(Array("一二三四五六日"), id: \.self) { day in
+                    Text(String(day))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppTheme.textMuted)
+                }
                 ForEach(0..<((cal.component(.weekday, from: month) + 5) % 7), id: \.self) { _ in Color.clear.frame(height: 1) }
                 ForEach(days, id: \.self) { day in dayButton(day) }
             }
@@ -68,7 +76,9 @@ struct CommuteCalendar: View {
                     selection = Set(days.filter { $0 <= Date() && !cal.isDateInWeekend($0) && recorded[$0] == nil })
                 }
                 Button("清除选择") { selection = [] }.disabled(selection.isEmpty)
-            }.font(.callout)
+            }
+            .font(.caption)
+            .foregroundStyle(AppTheme.textMuted)
             }.padding(16).cardStyle()
             HStack {
                 Label("通勤记录", systemImage: "bicycle").font(.sectionTitle)
@@ -120,6 +130,22 @@ struct CommuteCalendar: View {
         let active = selection.contains(day)
         let distance = recorded[day]
         let today = cal.isDateInToday(day)
+        let hasFit = fit.contains(Commute.day(day))
+        let hasMaintenance = store.history.contains { cal.isDate($0.date, inSameDayAs: day) }
+        let isFuture = day > Date()
+        let shape = RoundedRectangle(cornerRadius: VehicleMetrics.dayCornerRadius, style: .continuous)
+        let fill: Color = active
+            ? AppTheme.primary.opacity(0.14)
+            : distance != nil
+                ? AppTheme.primary.opacity(0.08)
+                : isFuture
+                    ? Color.primary.opacity(0.015)
+                    : Color.primary.opacity(0.03)
+        let strokeColor: Color = active
+            ? AppTheme.primary
+            : today
+                ? AppTheme.primary.opacity(0.65)
+                : .clear
         return Button {
             if active { selection.remove(day) }
             else {
@@ -131,19 +157,39 @@ struct CommuteCalendar: View {
             }
         } label: {
             VStack(spacing: 4) {
-                HStack(spacing: 4) {
-                    Text(String(cal.component(.day, from: day))).font(.body.weight(.semibold))
-                        .foregroundStyle(today && !active ? AppTheme.accentInk : Color.primary)
-                    if active { Image(systemName: "checkmark.circle.fill").font(.caption) }
-                    if fit.contains(Commute.day(day)) { Image(systemName: "bicycle") }
-                    if store.history.contains(where: { cal.isDate($0.date, inSameDayAs: day) }) { Image(systemName: "wrench") }
+                HStack(spacing: 3) {
+                    Text(String(cal.component(.day, from: day)))
+                        .font(.body.weight(today || active ? .semibold : .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(today && !active ? AppTheme.accentInk : AppTheme.text)
+                    if active {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AppTheme.accentInk)
+                    }
+                    if hasFit {
+                        Image(systemName: "bicycle")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(AppTheme.textMuted)
+                    }
+                    if hasMaintenance {
+                        Image(systemName: "wrench")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(AppTheme.textMuted)
+                    }
                 }
-                Text(distance.map { $0.formatted() + " km" } ?? (today ? "今天" : " ")).font(.caption.weight(.medium)).foregroundStyle(AppTheme.accentInk)
+                Text(distance.map { $0.formatted() + " km" } ?? (today ? "今天" : " "))
+                    .font(.caption.weight(distance != nil ? .medium : .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(distance != nil || today ? AppTheme.accentInk : .clear)
             }
-            .frame(maxWidth: .infinity, minHeight: 55)
-            .background(active ? AppTheme.primary.opacity(0.24) : distance != nil ? AppTheme.accentWash : AppTheme.surfaceHover, in: .rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(active || today ? AppTheme.primary : .clear, lineWidth: active ? 2 : 1))
-        }.buttonStyle(.plain).disabled(day > Date()).accessibilityAddTraits(active ? .isSelected : [])
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(fill, in: shape)
+            .overlay(shape.stroke(strokeColor, lineWidth: active ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(isFuture)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func shift(_ delta: Int) {
@@ -173,25 +219,50 @@ struct BikeView: View {
     var onRecord: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 15) {
-                Label("车辆累计里程", systemImage: "bicycle").font(.headline).foregroundStyle(AppTheme.accentInk)
-                Text("\(store.totalDistanceKm, specifier: "%.1f") km")
-                    .font(.system(size: 42, weight: .semibold, design: .rounded)).monospacedDigit()
+            let formalRatio = min(max(max(0, store.totalDistanceKm - store.commuteKm) / max(store.totalDistanceKm, 0.001), 0), 1)
+            VStack(alignment: .leading, spacing: 14) {
+                Label("车辆累计里程", systemImage: "bicycle")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(AppTheme.textMuted)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(store.totalDistanceKm, specifier: "%.1f")")
+                        .font(.system(size: 42, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.text)
+                    Text("km")
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(AppTheme.textMuted)
+                }
                 GeometryReader { proxy in
-                    Capsule().fill(AppTheme.primary.opacity(0.22))
+                    Capsule().fill(Color.primary.opacity(0.08))
                         .overlay(alignment: .leading) {
-                            Capsule().fill(AppTheme.primary.gradient)
-                                .frame(width: proxy.size.width * max(0, store.totalDistanceKm - store.commuteKm) / max(store.totalDistanceKm, 0.001))
+                            Capsule().fill(AppTheme.primary)
+                                .frame(width: proxy.size.width * formalRatio)
                         }
-                }.frame(height: 7)
+                }
+                .frame(height: 6)
                 HStack {
-                    Label("正式骑行 \(store.totalDistanceKm - store.commuteKm, specifier: "%.1f") km", systemImage: "figure.outdoor.cycle")
+                    Label {
+                        Text("正式骑行 \(store.totalDistanceKm - store.commuteKm, specifier: "%.1f") km")
+                            .foregroundStyle(AppTheme.text)
+                    } icon: {
+                        Image(systemName: "figure.outdoor.cycle")
+                            .foregroundStyle(AppTheme.accentInk)
+                    }
                     Spacer()
-                    Label("日常通勤 \(store.commuteKm, specifier: "%.1f") km", systemImage: "bicycle")
-                }.font(.callout.weight(.medium))
+                    Label {
+                        Text("日常通勤 \(store.commuteKm, specifier: "%.1f") km")
+                            .foregroundStyle(AppTheme.textMuted)
+                    } icon: {
+                        Image(systemName: "bicycle")
+                            .foregroundStyle(AppTheme.textMuted)
+                    }
+                }
+                .font(.callout.weight(.medium))
+                .monospacedDigit()
             }
             .padding(22)
-            .background(LinearGradient(colors: [AppTheme.accentWash, .clear], startPoint: .topLeading, endPoint: .bottomTrailing)).cardStyle()
+            .cardStyle()
             MaintenanceSection()
             Divider()
             HStack {
