@@ -276,15 +276,22 @@ struct OverviewMap: View {
     let selectedRides: [Ride]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppSpace.md) {
+            HStack(alignment: .center, spacing: AppSpace.sm) {
                 Image(systemName: "map.fill")
-                    .font(.title2).foregroundStyle(AppTheme.accentInk)
-                    .frame(width: 42, height: 42).background(AppTheme.accentWash, in: .rect(cornerRadius: 13))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppTheme.accentInk)
+                    .frame(width: 28, height: 28)
+                    .background(AppTheme.accentWash, in: RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
                 Text(selectedRoute == nil ? "骑行总览" : mapTitle)
-                    .font(.dashboardTitle).lineLimit(1)
+                    .font(.dashboardTitle)
+                    .foregroundStyle(AppTheme.text)
+                    .lineLimit(1)
                 Spacer()
-                Text(mapSubtitle).font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(.secondary)
+                Text(mapSubtitle)
+                    .font(.callout.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(AppTheme.textMuted)
             }
             MapView(store: store, selectedRoute: selectedRoute, camera: $camera, mapStyle: $mapStyle)
                 .frame(height: 366)
@@ -304,15 +311,14 @@ struct OverviewMap: View {
                     .frame(width: 132, height: 31)
                     .padding(.horizontal, 10)
                     .background(.regularMaterial, in: Capsule())
-                    .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
-                    .padding(14).help("筛选路线和统计")
+                    .shadow(color: .black.opacity(0.10), radius: 4, y: 1.5)
+                    .padding(AppSpace.md).help("筛选路线和统计")
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.stat, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(AppTheme.border.opacity(0.6), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: AppRadius.stat, style: .continuous)
+                        .stroke(AppTheme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07), lineWidth: 1)
                 )
-                .shadow(color: .black.opacity(0.08), radius: 5, x: 0, y: 2)
         }
     }
 
