@@ -1,9 +1,5 @@
 import SwiftUI
 
-private enum VehicleMetrics {
-    static let dayCornerRadius: CGFloat = 8
-}
-
 enum VehiclePage: String, Identifiable {
     case calendar = "骑行日历", bike = "我的单车"
     var id: String { rawValue }
@@ -44,9 +40,13 @@ struct CommuteCalendar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(month.formatted(.dateTime.year().month(.wide))).font(.dashboardTitle)
+                Text(month.formatted(.dateTime.year().month(.wide)))
+                    .font(.dashboardTitle)
+                    .foregroundStyle(AppTheme.text)
                 Button("上月", systemImage: "chevron.left") { shift(-1) }
+                    .foregroundStyle(AppTheme.text)
                 Button("下月", systemImage: "chevron.right") { shift(1) }
+                    .foregroundStyle(AppTheme.text)
                     .disabled(cal.isDate(month, equalTo: Date(), toGranularity: .month))
                 Spacer()
                 if !cal.isDate(month, equalTo: Date(), toGranularity: .month) {
@@ -55,7 +55,7 @@ struct CommuteCalendar: View {
                         selection = []
                     }
                 }
-                Text("本月通勤").font(.callout).foregroundStyle(.secondary)
+                Text("本月通勤").font(.callout).foregroundStyle(AppTheme.textMuted)
                 Text(monthKm.formatted() + " km").font(.title2.bold()).monospacedDigit().foregroundStyle(AppTheme.accentInk)
             }.labelStyle(.iconOnly)
             VStack(spacing: 14) {
@@ -81,7 +81,9 @@ struct CommuteCalendar: View {
             .foregroundStyle(AppTheme.textMuted)
             }.padding(16).cardStyle()
             HStack {
-                Label("通勤记录", systemImage: "bicycle").font(.sectionTitle)
+                Label("通勤记录", systemImage: "bicycle")
+                    .font(.sectionTitle)
+                    .foregroundStyle(AppTheme.text)
                 Spacer()
                 if !selection.isEmpty {
                     Text("已选 \(selection.count) 天 · " + (Double(selection.count) * km).formatted() + " km")
@@ -90,20 +92,21 @@ struct CommuteCalendar: View {
             }
 
             HStack {
-                Text("每日距离")
+                Text("每日距离").foregroundStyle(AppTheme.text)
                 TextField("公里", value: $km, format: .number).frame(width: 65)
-                Text("km")
+                Text("km").foregroundStyle(AppTheme.textMuted)
                 Button("设为默认") { defaultKm = km }.disabled(km < 0.001 || !km.isFinite || defaultKm == km)
                 DatePicker("用车时间", selection: $time, displayedComponents: .hourAndMinute)
+                    .foregroundStyle(AppTheme.text)
                 Spacer()
-                Text("默认 " + defaultKm.formatted() + " km").foregroundStyle(.secondary)
+                Text("默认 " + defaultKm.formatted() + " km").foregroundStyle(AppTheme.textMuted)
             }
-            if futureToday { Text("今日通勤时间不能晚于当前时间。").foregroundStyle(.red) }
+            if futureToday { Text("今日通勤时间不能晚于当前时间。").foregroundStyle(AppTheme.badInk) }
             if selection.contains(where: { fit.contains(Commute.day($0)) }) {
-                Label("所选日期有 FIT 骑行，请确认没有重复计算。", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label("所选日期有 FIT 骑行，请确认没有重复计算。", systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.waitInk)
             }
             HStack {
-                Text("每天一条，按所选时间计算保养里程。").font(.caption).foregroundStyle(.secondary)
+                Text("每天一条，按所选时间计算保养里程。").font(.caption).foregroundStyle(AppTheme.textMuted)
                 if let previous, applied == store.commutes {
                     Button("撤销上次操作") { if store.replaceCommutes(previous) { self.previous = nil } }
                 }
@@ -133,14 +136,14 @@ struct CommuteCalendar: View {
         let hasFit = fit.contains(Commute.day(day))
         let hasMaintenance = store.history.contains { cal.isDate($0.date, inSameDayAs: day) }
         let isFuture = day > Date()
-        let shape = RoundedRectangle(cornerRadius: VehicleMetrics.dayCornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous)
         let fill: Color = active
             ? AppTheme.primary.opacity(0.14)
             : distance != nil
                 ? AppTheme.primary.opacity(0.08)
                 : isFuture
-                    ? Color.primary.opacity(0.015)
-                    : Color.primary.opacity(0.03)
+                    ? AppTheme.cellMuted
+                    : AppTheme.cellSubtle
         let strokeColor: Color = active
             ? AppTheme.primary
             : today
@@ -234,7 +237,7 @@ struct BikeView: View {
                         .foregroundStyle(AppTheme.textMuted)
                 }
                 GeometryReader { proxy in
-                    Capsule().fill(Color.primary.opacity(0.08))
+                    Capsule().fill(AppTheme.track)
                         .overlay(alignment: .leading) {
                             Capsule().fill(AppTheme.primary)
                                 .frame(width: proxy.size.width * formalRatio)
@@ -266,17 +269,21 @@ struct BikeView: View {
             MaintenanceSection()
             Divider()
             HStack {
-                Text("保养历史").font(.title2.bold())
+                Text("保养历史")
+                    .font(.title2.bold())
+                    .foregroundStyle(AppTheme.text)
                 Spacer()
                 Button("记录保养", systemImage: "plus", action: onRecord)
             }
-            if store.history.isEmpty { Text("尚未记录保养").foregroundStyle(.secondary) }
+            if store.history.isEmpty { Text("尚未记录保养").foregroundStyle(AppTheme.textMuted) }
             ForEach(store.history.sorted { $0.date > $1.date }) { entry in
                 HStack {
-                    Text(entry.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
-                    Text(entry.title)
+                    Text(entry.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(AppTheme.textMuted)
+                    Text(entry.title).foregroundStyle(AppTheme.text)
                     Spacer()
-                    Text("\(store.rideTotals(at: entry.date).distanceKm, specifier: "%.1f") km").monospacedDigit()
+                    Text("\(store.rideTotals(at: entry.date).distanceKm, specifier: "%.1f") km")
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.text)
                 }
             }
         }.padding(24)

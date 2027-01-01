@@ -1,12 +1,6 @@
 import SwiftUI
 import AppKit
 
-private enum DetailMetrics {
-    static let mapCornerRadius: CGFloat = 12
-    static let noteCornerRadius: CGFloat = 12
-    static let sectionSpacing: CGFloat = 20
-}
-
 struct RideDetailView: View {
     @Environment(DataStore.self) var store
     @State var ride: Ride
@@ -24,7 +18,7 @@ struct RideDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: DetailMetrics.sectionSpacing, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(alignment: .leading, spacing: AppSpace.xl, pinnedViews: [.sectionHeaders]) {
                 header
                 statsGrid
                 if ride.avgHr > 0 { hrZonesView }
@@ -34,17 +28,17 @@ struct RideDetailView: View {
                 } header: {
                     RideMapView(ride: ride, selectedTrackIndex: selectedTrackIndex)
                         .frame(height: 240)
-                        .clipShape(RoundedRectangle(cornerRadius: DetailMetrics.mapCornerRadius, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: DetailMetrics.mapCornerRadius, style: .continuous)
-                                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
+                                .stroke(AppTheme.hairline, lineWidth: 1)
                         )
                         .help("滚轮滚动页面 · 拖动浏览地图 · 悬停曲线查看骑行位置")
-                        .padding(.bottom, 6)
+                        .padding(.bottom, AppSpace.xs)
                         .background(AppTheme.background)
                 }
             }
-            .padding(20)
+            .padding(AppSpace.xl)
         }
         .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(ride.route.isEmpty ? "骑行详情" : ride.route)
@@ -204,12 +198,12 @@ struct RideDetailView: View {
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                 }
-                .padding(12)
+                .padding(AppSpace.md)
                 .background(AppTheme.surfaceHover)
-                .clipShape(RoundedRectangle(cornerRadius: DetailMetrics.noteCornerRadius, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
             }
         }
-        .padding(16)
+        .padding(AppSpace.lg)
         .cardStyle()
     }
 
@@ -244,9 +238,9 @@ struct RideDetailView: View {
                         .frame(width: 70, alignment: .leading)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color.primary.opacity(0.08))
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppRadius.tag, style: .continuous)
+                                .fill(AppTheme.track)
+                            RoundedRectangle(cornerRadius: AppRadius.tag, style: .continuous)
                                 .fill(hrZoneColor(zone: z))
                                 .frame(width: max(0, geo.size.width * CGFloat(pct / 100)), height: 8)
                         }
@@ -260,7 +254,7 @@ struct RideDetailView: View {
                 }
             }
         }
-        .padding(16)
+        .padding(AppSpace.lg)
         .cardStyle()
     }
 

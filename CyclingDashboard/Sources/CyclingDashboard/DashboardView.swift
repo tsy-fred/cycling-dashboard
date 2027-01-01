@@ -41,7 +41,9 @@ struct DashboardView: View {
                     ScrollView {
                         if page == .calendar { CommuteCalendar() }
                         else { BikeView { showMaintenanceRecord = true } }
-                    }.navigationTitle(page.rawValue)
+                    }
+                    .background(AppTheme.background.ignoresSafeArea())
+                    .navigationTitle(page.rawValue)
                 } else if let ride = selectedRide {
                     NavigationStack {
                         RideDetailView(
@@ -89,7 +91,6 @@ struct DashboardView: View {
                         .id(appearanceRaw)
                     }
                     .background(AppTheme.background.ignoresSafeArea())
-                    .preferredColorScheme(currentAppearance.colorScheme)
                     .toolbar {
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button {
@@ -132,6 +133,7 @@ struct DashboardView: View {
             }
         }
         .tint(AppTheme.accentInk)
+        .preferredColorScheme(currentAppearance.colorScheme)
         .onChange(of: pinned) { _, fixed in
             if !fixed, let selectedRide { aiPrimaryRide = selectedRide }
         }
@@ -317,7 +319,7 @@ struct OverviewMap: View {
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.stat, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: AppRadius.stat, style: .continuous)
-                        .stroke(AppTheme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07), lineWidth: 1)
+                        .stroke(AppTheme.hairline, lineWidth: 1)
                 )
         }
     }

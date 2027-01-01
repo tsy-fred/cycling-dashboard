@@ -1,40 +1,6 @@
 import SwiftUI
 
-// Local palette & geometry constants (candidates to consolidate into Theme.swift)
-private enum MaintenanceStyle {
-    static let tagCornerRadius: CGFloat = 4
-    static let pillCornerRadius: CGFloat = 5
-    static let iconWellCornerRadius: CGFloat = 8
-    static let approachingThreshold: Double = 0.2
-
-    static var dangerInk: Color {
-        AppTheme.isDark ? Color(hex: "#FCA5A5") : Color(hex: "#B91C1C")
-    }
-
-    static var dangerSoftBg: Color {
-        AppTheme.isDark ? AppTheme.danger.opacity(0.20) : Color(hex: "#FEE2E2")
-    }
-
-    static var warningInk: Color {
-        AppTheme.isDark ? Color(hex: "#FCD34D") : Color(hex: "#92400E")
-    }
-
-    static var warningSoftBg: Color {
-        AppTheme.isDark ? AppTheme.accentYellow.opacity(0.18) : Color(hex: "#FEF3C7")
-    }
-
-    static var neutralInk: Color {
-        AppTheme.textMuted
-    }
-
-    static var neutralSoftBg: Color {
-        AppTheme.isDark ? Color.white.opacity(0.08) : Color(hex: "#F1F1F3")
-    }
-
-    static var dividerColor: Color {
-        AppTheme.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
-    }
-}
+private let maintenanceApproachingThreshold: Double = 0.2
 
 private enum MaintenanceTone {
     case due
@@ -43,17 +9,17 @@ private enum MaintenanceTone {
 
     var foreground: Color {
         switch self {
-        case .due: return MaintenanceStyle.dangerInk
-        case .approaching: return MaintenanceStyle.warningInk
-        case .normal: return MaintenanceStyle.neutralInk
+        case .due: return AppTheme.badInk
+        case .approaching: return AppTheme.waitInk
+        case .normal: return AppTheme.textMuted
         }
     }
 
     var background: Color {
         switch self {
-        case .due: return MaintenanceStyle.dangerSoftBg
-        case .approaching: return MaintenanceStyle.warningSoftBg
-        case .normal: return MaintenanceStyle.neutralSoftBg
+        case .due: return AppTheme.badBg
+        case .approaching: return AppTheme.waitBg
+        case .normal: return AppTheme.neutralSoftBg
         }
     }
 }
@@ -61,14 +27,14 @@ private enum MaintenanceTone {
 private struct MaintenanceStatusPill: View {
     let text: String
     let tone: MaintenanceTone
-    var cornerRadius: CGFloat = MaintenanceStyle.pillCornerRadius
+    var cornerRadius: CGFloat = AppRadius.pill
 
     var body: some View {
         Text(text)
             .font(.caption.weight(.medium))
             .monospacedDigit()
             .foregroundStyle(tone.foreground)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, AppSpace.sm)
             .padding(.vertical, 3)
             .background(
                 tone.background,
@@ -131,7 +97,7 @@ struct MaintenanceSection: View {
                             )
                             if index < rules.count - 1 {
                                 Divider()
-                                    .overlay(MaintenanceStyle.dividerColor)
+                                    .overlay(AppTheme.divider)
                                     .padding(.leading, 60)
                             }
                         }
@@ -159,7 +125,7 @@ private struct MaintenanceProgressRow: View {
 
     private var tone: MaintenanceTone {
         if isDue { return .due }
-        if remainingProgress <= MaintenanceStyle.approachingThreshold { return .approaching }
+        if remainingProgress <= maintenanceApproachingThreshold { return .approaching }
         return .normal
     }
 
@@ -168,14 +134,14 @@ private struct MaintenanceProgressRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: AppSpace.md) {
             Image(systemName: rule.icon)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(tone.foreground)
                 .frame(width: 32, height: 32)
                 .background(
                     tone.background,
-                    in: RoundedRectangle(cornerRadius: MaintenanceStyle.iconWellCornerRadius, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous)
                 )
 
             VStack(alignment: .leading, spacing: 3) {
@@ -186,12 +152,12 @@ private struct MaintenanceProgressRow: View {
                         .lineLimit(1)
                     Text(rule.category)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(MaintenanceStyle.neutralInk)
-                        .padding(.horizontal, 6)
+                        .foregroundStyle(AppTheme.textMuted)
+                        .padding(.horizontal, AppSpace.xs)
                         .padding(.vertical, 2)
                         .background(
-                            MaintenanceStyle.neutralSoftBg,
-                            in: RoundedRectangle(cornerRadius: MaintenanceStyle.tagCornerRadius, style: .continuous)
+                            AppTheme.neutralSoftBg,
+                            in: RoundedRectangle(cornerRadius: AppRadius.tag, style: .continuous)
                         )
                 }
                 Text("上次：\(rule.lastCompletionDetail)")
@@ -244,7 +210,7 @@ struct SidebarMaintenanceSection: View {
                         MaintenanceStatusPill(
                             text: "\(dueCount) 项已到期",
                             tone: .due,
-                            cornerRadius: MaintenanceStyle.tagCornerRadius
+                            cornerRadius: AppRadius.tag
                         )
                     }
                 }
@@ -279,7 +245,7 @@ private struct SidebarMaintenanceRow: View {
 
     private var tone: MaintenanceTone {
         if isDue { return .due }
-        if remainingProgress <= MaintenanceStyle.approachingThreshold { return .approaching }
+        if remainingProgress <= maintenanceApproachingThreshold { return .approaching }
         return .normal
     }
 
@@ -315,7 +281,7 @@ private struct SidebarMaintenanceRow: View {
             HStack(spacing: 6) {
                 ProgressView(value: remainingProgress)
                     .progressViewStyle(.linear)
-                    .tint(tone == .due ? MaintenanceStyle.dangerInk : (tone == .approaching ? MaintenanceStyle.warningInk : AppTheme.primary))
+                    .tint(tone == .due ? AppTheme.badInk : (tone == .approaching ? AppTheme.waitInk : AppTheme.primary))
                 Text("\(Int((remainingProgress * 100).rounded()))%")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(tone.foreground)
@@ -326,7 +292,7 @@ private struct SidebarMaintenanceRow: View {
                 MaintenanceStatusPill(
                     text: statusText,
                     tone: .due,
-                    cornerRadius: MaintenanceStyle.tagCornerRadius
+                    cornerRadius: AppRadius.tag
                 )
             } else {
                 Text(statusText)

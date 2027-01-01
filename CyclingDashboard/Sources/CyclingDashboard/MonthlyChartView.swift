@@ -37,23 +37,6 @@ func monthlyStats(_ rides: [Ride], limit: Int = 12) -> [MonthStat] {
     }
 }
 
-// Local palette & geometry constants (candidates to consolidate into Theme.swift)
-private enum MonthlyChartStyle {
-    static let barCornerRadius: CGFloat = 4
-    static let chartHeight: CGFloat = 200
-    static let lineWidth: CGFloat = 2
-    static let standardPointSize: CGFloat = 22
-    static let peakPointSize: CGFloat = 52
-
-    static var mutedBar: Color {
-        AppTheme.isDark ? Color(hex: "#3E414A") : Color(hex: "#D8DAE0")
-    }
-
-    static var gridLine: Color {
-        AppTheme.border.opacity(AppTheme.isDark ? 0.55 : 0.45)
-    }
-}
-
 private enum MonthlyChartMetric: String, CaseIterable, Identifiable {
     case distance = "里程"
     case avgSpeed = "均速"
@@ -106,6 +89,11 @@ private enum MonthlyChartMetric: String, CaseIterable, Identifiable {
 }
 
 struct MonthlyChartView: View {
+    private static let chartHeight: CGFloat = 200
+    private static let lineWidth: CGFloat = 2
+    private static let standardPointSize: CGFloat = 22
+    private static let peakPointSize: CGFloat = 52
+
     var rides: [Ride]
     @State private var metric: MonthlyChartMetric = .distance
 
@@ -136,7 +124,7 @@ struct MonthlyChartView: View {
     var body: some View {
         if !months.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .center, spacing: AppSpace.md) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(metric.chartTitle)
                             .font(.sectionTitle)
@@ -167,13 +155,13 @@ struct MonthlyChartView: View {
                         metric.emptyMessage,
                         systemImage: metric == .avgSpeed ? "chart.xyaxis.line" : "chart.bar"
                     )
-                    .frame(maxWidth: .infinity, minHeight: MonthlyChartStyle.chartHeight)
+                    .frame(maxWidth: .infinity, minHeight: Self.chartHeight)
                 } else {
                     chartContent
-                        .frame(height: MonthlyChartStyle.chartHeight)
+                        .frame(height: Self.chartHeight)
                 }
             }
-            .padding(16)
+            .padding(AppSpace.lg)
             .cardStyle()
         }
     }
@@ -198,8 +186,8 @@ struct MonthlyChartView: View {
                 x: .value("月份", m.label),
                 y: .value(yLabel, metric.value(from: m))
             )
-            .foregroundStyle(isPeak ? AppTheme.primary : MonthlyChartStyle.mutedBar)
-            .cornerRadius(MonthlyChartStyle.barCornerRadius)
+            .foregroundStyle(isPeak ? AppTheme.primary : AppTheme.chartMutedBar)
+            .cornerRadius(AppRadius.tag)
         }
         .chartXAxis {
             AxisMarks { _ in
@@ -211,7 +199,7 @@ struct MonthlyChartView: View {
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-                    .foregroundStyle(MonthlyChartStyle.gridLine)
+                    .foregroundStyle(AppTheme.chartGridLine)
                 AxisValueLabel()
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(AppTheme.textMuted)
@@ -229,14 +217,14 @@ struct MonthlyChartView: View {
             )
             .foregroundStyle(AppTheme.primary)
             .interpolationMethod(.monotone)
-            .lineStyle(StrokeStyle(lineWidth: MonthlyChartStyle.lineWidth, lineCap: .round, lineJoin: .round))
+            .lineStyle(StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round, lineJoin: .round))
 
             PointMark(
                 x: .value("月份", m.label),
                 y: .value("均速", m.avgSpeed)
             )
             .foregroundStyle(isPeak ? AppTheme.primary : AppTheme.primary.opacity(0.65))
-            .symbolSize(isPeak ? MonthlyChartStyle.peakPointSize : MonthlyChartStyle.standardPointSize)
+            .symbolSize(isPeak ? Self.peakPointSize : Self.standardPointSize)
         }
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
@@ -249,7 +237,7 @@ struct MonthlyChartView: View {
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-                    .foregroundStyle(MonthlyChartStyle.gridLine)
+                    .foregroundStyle(AppTheme.chartGridLine)
                 AxisValueLabel()
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(AppTheme.textMuted)

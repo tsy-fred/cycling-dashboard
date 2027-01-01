@@ -5,6 +5,7 @@ enum AppRadius {
     static let card: CGFloat = 12
     static let control: CGFloat = 8
     static let pill: CGFloat = 5
+    static let tag: CGFloat = 4
 }
 
 enum AppSpace {
@@ -49,6 +50,19 @@ enum AppTheme {
     static var waitInk: Color { isDark ? Color(hex: "#FCD34D") : Color(hex: "#92400E") }
     static var badBg: Color { isDark ? Color(hex: "#3B181A") : Color(hex: "#FEECEC") }
     static var badInk: Color { isDark ? Color(hex: "#FCA5A5") : Color(hex: "#B42318") }
+    static var neutralSoftBg: Color { isDark ? Color.white.opacity(0.08) : Color(hex: "#F1F1F3") }
+
+    // 表面层级、细边与底轨（严格跟随 AppTheme.isDark）
+    static var hairline: Color { isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07) }
+    static var divider: Color { isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.07) }
+    static var track: Color { isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08) }
+    static var selectionWash: Color { isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.065) }
+    static var cellSubtle: Color { isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.03) }
+    static var cellMuted: Color { isDark ? Color.white.opacity(0.02) : Color.black.opacity(0.015) }
+
+    // 图表辅助色
+    static var chartMutedBar: Color { isDark ? Color(hex: "#3E414A") : Color(hex: "#D8DAE0") }
+    static var chartGridLine: Color { border.opacity(isDark ? 0.55 : 0.45) }
 }
 
 extension View {
@@ -58,7 +72,7 @@ extension View {
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(AppTheme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07), lineWidth: 1)
+                    .stroke(AppTheme.hairline, lineWidth: 1)
             )
     }
 }

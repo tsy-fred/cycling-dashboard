@@ -1,10 +1,5 @@
 import SwiftUI
 
-private enum SidebarMetrics {
-    static let cornerRadius: CGFloat = 8
-    static let indicatorWidth: CGFloat = 2
-}
-
 struct SidebarView: View {
     @Environment(DataStore.self) var store
     @AppStorage("showMaintenanceReminders") private var showReminders = true
@@ -42,7 +37,7 @@ struct SidebarView: View {
                             HStack(spacing: 8) {
                                 Capsule()
                                     .fill(isSelected ? AppTheme.primary : store.color(for: ride.route).opacity(0.5))
-                                    .frame(width: SidebarMetrics.indicatorWidth, height: isSelected ? 20 : 12)
+                                    .frame(width: 2, height: isSelected ? 20 : 12)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(String(ride.date.suffix(5)).replacingOccurrences(of: "-", with: "/"))
                                         .font(.body.weight(isSelected ? .semibold : .medium))
@@ -89,7 +84,7 @@ struct SidebarView: View {
                             .foregroundStyle(AppTheme.text)
                             .lineLimit(1)
                         GeometryReader { bounds in
-                            Capsule().fill(Color.primary.opacity(0.10))
+                            Capsule().fill(AppTheme.track)
                                 .overlay(alignment: .leading) {
                                     Capsule().fill(AppTheme.primary)
                                         .frame(width: bounds.size.width * progress)
@@ -149,8 +144,8 @@ struct SidebarView: View {
     }
 
     private func selectionBackground(_ active: Bool) -> some View {
-        RoundedRectangle(cornerRadius: SidebarMetrics.cornerRadius, style: .continuous)
-            .fill(active ? Color.primary.opacity(0.07) : .clear)
+        RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous)
+            .fill(active ? AppTheme.selectionWash : .clear)
     }
 
     private func navigationItem(_ name: String, _ symbol: String, _ active: Bool, _ action: @escaping () -> Void) -> some View {
@@ -177,7 +172,7 @@ private struct CommuteButton: ButtonStyle {
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.white)
             .frame(height: 36)
-            .background(AppTheme.action, in: RoundedRectangle(cornerRadius: SidebarMetrics.cornerRadius, style: .continuous))
+            .background(AppTheme.action, in: RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)

@@ -23,9 +23,13 @@ final class AppearancePreviewTests: XCTestCase {
             }.frame(width: 805).background(AppTheme.background)
         }.frame(height: 970).background(AppTheme.background).environment(store).tint(AppTheme.accentInk)
         func capture<V: View>(_ view: V, _ name: String) throws {
-            let host = NSHostingView(rootView: view)
+            let appearanceName: NSAppearance.Name = AppTheme.isDark ? .darkAqua : .aqua
+            let host = NSHostingView(rootView: view.environment(\.colorScheme, AppTheme.isDark ? .dark : .light).tint(AppTheme.accentInk))
+            host.appearance = NSAppearance(named: appearanceName)
             host.setFrameSize(host.fittingSize)
             let window = NSWindow(contentRect: host.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: appearanceName)
+            window.backgroundColor = NSColor(AppTheme.background)
             window.contentView = host
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             host.layoutSubtreeIfNeeded()
