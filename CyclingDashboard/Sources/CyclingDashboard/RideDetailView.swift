@@ -1,6 +1,12 @@
 import SwiftUI
 import AppKit
 
+private enum DetailMetrics {
+    static let mapCornerRadius: CGFloat = 12
+    static let noteCornerRadius: CGFloat = 12
+    static let sectionSpacing: CGFloat = 20
+}
+
 struct RideDetailView: View {
     @Environment(DataStore.self) var store
     @State var ride: Ride
@@ -18,7 +24,7 @@ struct RideDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(alignment: .leading, spacing: DetailMetrics.sectionSpacing, pinnedViews: [.sectionHeaders]) {
                 header
                 statsGrid
                 if ride.avgHr > 0 { hrZonesView }
@@ -26,16 +32,16 @@ struct RideDetailView: View {
                 Section {
                     ChartsView(ride: ride, selectedTrackIndex: $selectedTrackIndex)
                 } header: {
-                    VStack(spacing: 6) {
-                        RideMapView(ride: ride, selectedTrackIndex: selectedTrackIndex)
-                            .frame(height: 240)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        Text("滚轮滚动页面 · 拖动浏览地图 · 悬停曲线查看骑行位置")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.textMuted)
-                    }
-                    .padding(.bottom, 8)
-                    .background(AppTheme.background)
+                    RideMapView(ride: ride, selectedTrackIndex: selectedTrackIndex)
+                        .frame(height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: DetailMetrics.mapCornerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: DetailMetrics.mapCornerRadius, style: .continuous)
+                                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                        )
+                        .help("滚轮滚动页面 · 拖动浏览地图 · 悬停曲线查看骑行位置")
+                        .padding(.bottom, 6)
+                        .background(AppTheme.background)
                 }
             }
             .padding(20)
@@ -147,6 +153,7 @@ struct RideDetailView: View {
                 }
             }
             .font(.subheadline)
+            .monospacedDigit()
         }
     }
 
@@ -166,7 +173,7 @@ struct RideDetailView: View {
                     .foregroundStyle(AppTheme.textMuted)
             }
 
-            ForEach(Array(savedAINotes.enumerated()), id: \.element.id) { index, note in
+            ForEach(savedAINotes) { note in
                 VStack(alignment: .leading, spacing: 10) {
                     Text(note.content)
                         .foregroundStyle(AppTheme.text)
@@ -199,9 +206,7 @@ struct RideDetailView: View {
                 }
                 .padding(12)
                 .background(AppTheme.surfaceHover)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                if index < savedAINotes.count - 1 { Divider() }
+                .clipShape(RoundedRectangle(cornerRadius: DetailMetrics.noteCornerRadius, style: .continuous))
             }
         }
         .padding(16)
@@ -239,17 +244,18 @@ struct RideDetailView: View {
                         .frame(width: 70, alignment: .leading)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(AppTheme.border)
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color.primary.opacity(0.08))
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .fill(hrZoneColor(zone: z))
-                                .frame(width: max(0, geo.size.width * CGFloat(pct / 100)), height: 10)
+                                .frame(width: max(0, geo.size.width * CGFloat(pct / 100)), height: 8)
                         }
                     }
-                    .frame(height: 10)
+                    .frame(height: 8)
                     Text(String(format: "%.1f%%", pct))
                         .frame(width: 50, alignment: .trailing)
                         .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(AppTheme.text)
                 }
             }

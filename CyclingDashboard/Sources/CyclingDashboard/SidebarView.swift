@@ -1,5 +1,10 @@
 import SwiftUI
 
+private enum SidebarMetrics {
+    static let cornerRadius: CGFloat = 8
+    static let indicatorWidth: CGFloat = 2
+}
+
 struct SidebarView: View {
     @Environment(DataStore.self) var store
     @AppStorage("showMaintenanceReminders") private var showReminders = true
@@ -29,31 +34,35 @@ struct SidebarView: View {
             ForEach(months, id: \.self) { month in
                 Section(monthLabel(month)) {
                     ForEach(sortRides(store.rides.filter { $0.date.hasPrefix(month) }, by: .date, ascending: false)) { ride in
+                        let isSelected = selectedRide?.id == ride.id
                         Button {
                             page = nil
                             selectedRide = ride
                         } label: {
                             HStack(spacing: 8) {
-                                Capsule().fill(selectedRide?.id == ride.id ? AppTheme.primary : store.color(for: ride.route).opacity(0.62))
-                                    .frame(width: 3, height: selectedRide?.id == ride.id ? 28 : 14)
-                                VStack(alignment: .leading, spacing: 4) {
+                                Capsule()
+                                    .fill(isSelected ? AppTheme.primary : store.color(for: ride.route).opacity(0.5))
+                                    .frame(width: SidebarMetrics.indicatorWidth, height: isSelected ? 20 : 12)
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(String(ride.date.suffix(5)).replacingOccurrences(of: "-", with: "/"))
-                                        .font(.body.weight(.medium))
+                                        .font(.body.weight(isSelected ? .semibold : .medium))
+                                        .monospacedDigit()
                                     Text(ride.startTime ?? "时间未记录")
                                         .font(.caption)
                                         .foregroundStyle(AppTheme.textMuted)
+                                        .monospacedDigit()
                                 }
                                 Spacer(minLength: 4)
                                 Text(String(format: "%.1f km", ride.distanceKm))
                                     .font(.callout.weight(.medium))
                                     .monospacedDigit()
                             }
-                            .foregroundStyle(selectedRide?.id == ride.id ? AppTheme.accentInk : AppTheme.text)
+                            .foregroundStyle(AppTheme.text)
                             .contentShape(Rectangle())
                             .padding(.vertical, 3)
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(selectionBackground(selectedRide?.id == ride.id))
+                        .listRowBackground(selectionBackground(isSelected))
                         .help(ride.route)
                         .accessibilityLabel("\(ride.date) \(ride.startTime ?? "")，\(String(format: "%.1f", ride.distanceKm)) 公里")
                     }
@@ -71,22 +80,32 @@ struct SidebarView: View {
         Divider()
         VStack(alignment: .leading, spacing: 12) {
             if showReminders, let rule = store.dueMaintenanceRules.first(where: { $0.showInDashboard }) ?? store.visibleMaintenanceRules.first {
+                let isDue = rule.isDue(totalDistanceKm: store.totalDistanceKm, totalRideHours: store.totalRideHours)
+                let progress = min(max(rule.progress(totalDistanceKm: store.totalDistanceKm, totalRideHours: store.totalRideHours), 0), 1)
                 Button { selectedRide = nil; page = .bike } label: {
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Label(rule.title, systemImage: "wrench.and.screwdriver")
                             .font(.callout.weight(.semibold))
+                            .foregroundStyle(AppTheme.text)
+                            .lineLimit(1)
                         GeometryReader { bounds in
-                            Capsule().fill(AppTheme.primary.opacity(0.17))
+                            Capsule().fill(Color.primary.opacity(0.10))
                                 .overlay(alignment: .leading) {
-                                    Capsule().fill(AppTheme.primary.gradient)
-                                        .frame(width: bounds.size.width * rule.progress(totalDistanceKm: store.totalDistanceKm, totalRideHours: store.totalRideHours))
+                                    Capsule().fill(AppTheme.primary)
+                                        .frame(width: bounds.size.width * progress)
                                 }
-                        }.frame(height: 4)
-                        Text(rule.isDue(totalDistanceKm: store.totalDistanceKm, totalRideHours: store.totalRideHours)
-                             ? "需要处理 ›" : rule.remainingSummary(totalDistanceKm: store.totalDistanceKm, totalRideHours: store.totalRideHours))
-                            .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(height: 4)
+                        Text(isDue ? "需要处理 ›" : rule.remainingSummary(totalDistanceKm: store.totalDistanceKm, totalRideHours: store.totalRideHours))
+                            .font(.caption.weight(isDue ? .medium : .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(isDue ? AppTheme.accentInk : AppTheme.textMuted)
+                            .lineLimit(1)
                     }
-                }.buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let today = context.date
@@ -130,8 +149,8 @@ struct SidebarView: View {
     }
 
     private func selectionBackground(_ active: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(active ? AppTheme.accentWash : .clear)
+        RoundedRectangle(cornerRadius: SidebarMetrics.cornerRadius, style: .continuous)
+            .fill(active ? Color.primary.opacity(0.07) : .clear)
     }
 
     private func navigationItem(_ name: String, _ symbol: String, _ active: Bool, _ action: @escaping () -> Void) -> some View {
@@ -143,7 +162,7 @@ struct SidebarView: View {
                 Spacer()
             }
             .frame(height: 32).contentShape(Rectangle())
-            .foregroundStyle(active ? AppTheme.accentInk : AppTheme.text)
+            .foregroundStyle(AppTheme.text)
         }
         .buttonStyle(.plain)
         .listRowBackground(selectionBackground(active))
@@ -156,10 +175,10 @@ private struct CommuteButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white).frame(height: 38)
-            .background(LinearGradient(colors: [Color(hex: "#DB5107"), AppTheme.action], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 12))
-            .shadow(color: AppTheme.primary.opacity(0.21), radius: 6, y: 3)
-            .opacity(configuration.isPressed ? 0.81 : 1)
+            .foregroundStyle(.white)
+            .frame(height: 36)
+            .background(AppTheme.action, in: RoundedRectangle(cornerRadius: SidebarMetrics.cornerRadius, style: .continuous))
+            .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
