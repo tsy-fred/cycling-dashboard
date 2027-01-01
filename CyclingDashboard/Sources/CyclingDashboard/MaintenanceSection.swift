@@ -1,25 +1,104 @@
 import SwiftUI
 
+// Local palette & geometry constants (candidates to consolidate into Theme.swift)
+private enum MaintenanceStyle {
+    static let tagCornerRadius: CGFloat = 4
+    static let pillCornerRadius: CGFloat = 5
+    static let iconWellCornerRadius: CGFloat = 8
+    static let approachingThreshold: Double = 0.2
+
+    static var dangerInk: Color {
+        AppTheme.isDark ? Color(hex: "#FCA5A5") : Color(hex: "#B91C1C")
+    }
+
+    static var dangerSoftBg: Color {
+        AppTheme.isDark ? AppTheme.danger.opacity(0.20) : Color(hex: "#FEE2E2")
+    }
+
+    static var warningInk: Color {
+        AppTheme.isDark ? Color(hex: "#FCD34D") : Color(hex: "#92400E")
+    }
+
+    static var warningSoftBg: Color {
+        AppTheme.isDark ? AppTheme.accentYellow.opacity(0.18) : Color(hex: "#FEF3C7")
+    }
+
+    static var neutralInk: Color {
+        AppTheme.textMuted
+    }
+
+    static var neutralSoftBg: Color {
+        AppTheme.isDark ? Color.white.opacity(0.08) : Color(hex: "#F1F1F3")
+    }
+
+    static var dividerColor: Color {
+        AppTheme.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
+    }
+}
+
+private enum MaintenanceTone {
+    case due
+    case approaching
+    case normal
+
+    var foreground: Color {
+        switch self {
+        case .due: return MaintenanceStyle.dangerInk
+        case .approaching: return MaintenanceStyle.warningInk
+        case .normal: return MaintenanceStyle.neutralInk
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .due: return MaintenanceStyle.dangerSoftBg
+        case .approaching: return MaintenanceStyle.warningSoftBg
+        case .normal: return MaintenanceStyle.neutralSoftBg
+        }
+    }
+}
+
+private struct MaintenanceStatusPill: View {
+    let text: String
+    let tone: MaintenanceTone
+    var cornerRadius: CGFloat = MaintenanceStyle.pillCornerRadius
+
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(tone.foreground)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                tone.background,
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
+    }
+}
+
 struct MaintenanceSection: View {
     @Environment(DataStore.self) private var store
     @AppStorage("showMaintenanceReminders") private var showReminders = true
 
     var body: some View {
         if showReminders {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center) {
                     Label("保养提醒", systemImage: "wrench.and.screwdriver.fill")
                         .font(.sectionTitle)
                         .foregroundStyle(AppTheme.text)
                     Spacer()
                     if !store.dueMaintenanceRules.isEmpty {
-                        Text("需要处理 \(store.dueMaintenanceRules.count) 项")
-                            .font(.cardLabel)
-                            .foregroundStyle(AppTheme.danger)
-                    } else {
-                        Text("保养进度")
-                            .font(.cardLabel)
-                            .foregroundStyle(AppTheme.textMuted)
+                        MaintenanceStatusPill(
+                            text: "\(store.dueMaintenanceRules.count) 项已到期",
+                            tone: .due
+                        )
+                    } else if !store.visibleMaintenanceRules.isEmpty {
+                        MaintenanceStatusPill(
+                            text: "全部正常",
+                            tone: .normal
+                        )
                     }
                 }
 
@@ -41,17 +120,22 @@ struct MaintenanceSection: View {
                     .padding(16)
                     .cardStyle()
                 } else {
-                    VStack(spacing: 10) {
-                        ForEach(store.visibleMaintenanceRules) { rule in
+                    let rules = store.visibleMaintenanceRules
+                    VStack(spacing: 0) {
+                        ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
                             MaintenanceProgressRow(
                                 rule: rule,
                                 totalDistanceKm: store.totalDistanceKm,
                                 totalRideHours: store.totalRideHours,
                                 onComplete: { store.completeMaintenance(id: rule.id) }
                             )
+                            if index < rules.count - 1 {
+                                Divider()
+                                    .overlay(MaintenanceStyle.dividerColor)
+                                    .padding(.leading, 60)
+                            }
                         }
                     }
-                    .padding(12)
                     .cardStyle()
                 }
             }
@@ -65,58 +149,75 @@ private struct MaintenanceProgressRow: View {
     let totalRideHours: Double
     let onComplete: () -> Void
 
-    var isDue: Bool {
+    private var isDue: Bool {
         rule.isDue(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours)
     }
 
+    private var remainingProgress: Double {
+        max(0, min(1, rule.remainingProgress(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours)))
+    }
+
+    private var tone: MaintenanceTone {
+        if isDue { return .due }
+        if remainingProgress <= MaintenanceStyle.approachingThreshold { return .approaching }
+        return .normal
+    }
+
+    private var statusText: String {
+        rule.remainingSummary(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours)
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: rule.icon)
-                .font(.title3)
-                .foregroundStyle(isDue ? AppTheme.danger : rule.category == "大保养" ? AppTheme.accentYellow : AppTheme.primary)
-                .frame(width: 30)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tone.foreground)
+                .frame(width: 32, height: 32)
+                .background(
+                    tone.background,
+                    in: RoundedRectangle(cornerRadius: MaintenanceStyle.iconWellCornerRadius, style: .continuous)
+                )
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
+                HStack(spacing: 7) {
                     Text(rule.title)
                         .font(.headline)
                         .foregroundStyle(AppTheme.text)
+                        .lineLimit(1)
                     Text(rule.category)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(AppTheme.textMuted)
+                        .foregroundStyle(MaintenanceStyle.neutralInk)
                         .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(AppTheme.surfaceHover, in: Capsule())
+                        .padding(.vertical, 2)
+                        .background(
+                            MaintenanceStyle.neutralSoftBg,
+                            in: RoundedRectangle(cornerRadius: MaintenanceStyle.tagCornerRadius, style: .continuous)
+                        )
                 }
                 Text("上次：\(rule.lastCompletionDetail)")
                     .font(.caption)
                     .foregroundStyle(AppTheme.textMuted)
+                    .lineLimit(1)
                 Text("周期：\(rule.intervalSummary)")
                     .font(.caption)
                     .foregroundStyle(AppTheme.textMuted)
+                    .lineLimit(1)
             }
 
-            Spacer()
+            Spacer(minLength: 12)
 
             VStack(alignment: .trailing, spacing: 6) {
-                Text(rule.remainingSummary(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(isDue ? AppTheme.danger : AppTheme.textMuted)
-                    .multilineTextAlignment(.trailing)
+                MaintenanceStatusPill(text: statusText, tone: tone)
                 if isDue {
                     Button("记录完成", action: onComplete)
                         .buttonStyle(.borderedProminent)
-                        .tint(AppTheme.primary)
+                        .controlSize(.small)
+                        .tint(AppTheme.action)
                 }
             }
         }
-        .padding(12)
-        .background(AppTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isDue ? AppTheme.danger.opacity(0.45) : AppTheme.border.opacity(0.6), lineWidth: 1)
-        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
     }
 }
 
@@ -140,9 +241,11 @@ struct SidebarMaintenanceSection: View {
                         $0.isDue(totalDistanceKm: store.totalDistanceKm, totalRideHours: store.totalRideHours)
                     }.count
                     if dueCount > 0 {
-                        Text("\(dueCount) 项到期")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(AppTheme.danger)
+                        MaintenanceStatusPill(
+                            text: "\(dueCount) 项已到期",
+                            tone: .due,
+                            cornerRadius: MaintenanceStyle.tagCornerRadius
+                        )
                     }
                 }
 
@@ -174,12 +277,22 @@ private struct SidebarMaintenanceRow: View {
         max(0, min(1, rule.remainingProgress(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours)))
     }
 
+    private var tone: MaintenanceTone {
+        if isDue { return .due }
+        if remainingProgress <= MaintenanceStyle.approachingThreshold { return .approaching }
+        return .normal
+    }
+
+    private var statusText: String {
+        rule.remainingSummary(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
                 Image(systemName: rule.icon)
                     .font(.caption)
-                    .foregroundStyle(isDue ? AppTheme.danger : AppTheme.primary)
+                    .foregroundStyle(tone.foreground)
                     .frame(width: 16)
                 Text(rule.title)
                     .font(.body)
@@ -190,7 +303,7 @@ private struct SidebarMaintenanceRow: View {
                     Button("完成", action: onComplete)
                         .font(.caption2.weight(.medium))
                         .buttonStyle(.borderless)
-                        .foregroundStyle(AppTheme.danger)
+                        .foregroundStyle(AppTheme.action)
                 }
             }
 
@@ -202,17 +315,26 @@ private struct SidebarMaintenanceRow: View {
             HStack(spacing: 6) {
                 ProgressView(value: remainingProgress)
                     .progressViewStyle(.linear)
-                    .tint(isDue ? AppTheme.danger : AppTheme.primary)
+                    .tint(tone == .due ? MaintenanceStyle.dangerInk : (tone == .approaching ? MaintenanceStyle.warningInk : AppTheme.primary))
                 Text("\(Int((remainingProgress * 100).rounded()))%")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(isDue ? AppTheme.danger : AppTheme.textMuted)
+                    .foregroundStyle(tone.foreground)
                     .frame(width: 32, alignment: .trailing)
             }
 
-            Text(rule.remainingSummary(totalDistanceKm: totalDistanceKm, totalRideHours: totalRideHours))
-                .font(.caption2)
-                .foregroundStyle(isDue ? AppTheme.danger : AppTheme.textMuted)
-                .lineLimit(1)
+            if isDue {
+                MaintenanceStatusPill(
+                    text: statusText,
+                    tone: .due,
+                    cornerRadius: MaintenanceStyle.tagCornerRadius
+                )
+            } else {
+                Text(statusText)
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(tone.foreground)
+                    .lineLimit(1)
+            }
         }
     }
 }
