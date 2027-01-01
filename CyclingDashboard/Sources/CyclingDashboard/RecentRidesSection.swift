@@ -11,7 +11,7 @@ struct RecentRidesSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: AppSpace.md) {
             HStack {
                 Text("最近骑行")
                     .font(.sectionTitle)
@@ -21,11 +21,12 @@ struct RecentRidesSection: View {
                     Button("查看全部") {
                         showAllRides = true
                     }
-                    .foregroundStyle(AppTheme.primary)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(AppTheme.accentInk)
                 }
             }
 
-            LazyVStack(spacing: 10) {
+            LazyVStack(spacing: AppSpace.sm) {
                 ForEach(recentRides) { ride in
                     Button {
                         selectedRide = ride
@@ -44,35 +45,42 @@ struct RecentRideRow: View {
     var ride: Ride
 
     var body: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+        let laps = lapsCount(for: ride)
+        HStack(spacing: AppSpace.lg) {
+            VStack(alignment: .leading, spacing: AppSpace.xxs) {
                 Text(ride.route.isEmpty ? "未命名" : ride.route)
                     .font(.headline)
                     .foregroundStyle(AppTheme.text)
                     .lineLimit(1)
                 Text("\(ride.date)  \(ride.startTime ?? "") - \(ride.endTime ?? "")")
                     .font(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(AppTheme.textMuted)
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(String(format: "%.1f", ride.distanceKm))
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppTheme.text)
-                HStack(spacing: 4) {
-                    if lapsCount(for: ride) > 0 {
-                        Text("\(lapsCount(for: ride)) 圈")
-                    }
+            VStack(alignment: .trailing, spacing: AppSpace.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(String(format: "%.1f", ride.distanceKm))
+                        .font(.system(size: 20, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.text)
                     Text("km")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textMuted)
                 }
-                .font(.caption)
-                .foregroundStyle(AppTheme.textMuted)
+                if laps > 0 {
+                    Text("\(laps) 圈")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.textMuted)
+                }
             }
             Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(AppTheme.textMuted)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(AppTheme.textMuted.opacity(0.75))
         }
-        .padding(16)
+        .padding(.horizontal, AppSpace.lg)
+        .padding(.vertical, AppSpace.md)
         .cardStyle()
     }
 }
@@ -139,7 +147,7 @@ struct RidesListSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: AppSpace.sm) {
                     ForEach(sortedRides) { ride in
                         NavigationLink(destination: RideDetailView(ride: ride)) {
                             RecentRideRow(ride: ride)

@@ -1,5 +1,22 @@
 import SwiftUI
 
+enum AppRadius {
+    static let stat: CGFloat = 16
+    static let card: CGFloat = 12
+    static let control: CGFloat = 8
+    static let pill: CGFloat = 5
+}
+
+enum AppSpace {
+    static let xxs: CGFloat = 4
+    static let xs: CGFloat = 6
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 20
+    static let xxl: CGFloat = 24
+}
+
 enum AppTheme {
     static var isDark: Bool {
         switch UserDefaults.standard.string(forKey: "appearance") {
@@ -24,24 +41,31 @@ enum AppTheme {
     static var border: Color { isDark ? Color(hex: "#2E333B") : Color(hex: "#D1D1D6") }
     static var success: Color { Color(hex: "#22C55E") }
     static var danger: Color { Color(hex: "#EF4444") }
+
+    // 语义状态色（浅底深字 / 深底亮字，确保可读对比度）
+    static var okBg: Color { isDark ? Color(hex: "#163022") : Color(hex: "#E8F7EE") }
+    static var okInk: Color { isDark ? Color(hex: "#6EE7B7") : Color(hex: "#166534") }
+    static var waitBg: Color { isDark ? Color(hex: "#352811") : Color(hex: "#FEF3DC") }
+    static var waitInk: Color { isDark ? Color(hex: "#FCD34D") : Color(hex: "#92400E") }
+    static var badBg: Color { isDark ? Color(hex: "#3B181A") : Color(hex: "#FEECEC") }
+    static var badInk: Color { isDark ? Color(hex: "#FCA5A5") : Color(hex: "#B42318") }
 }
 
 extension View {
-    func cardStyle() -> some View {
+    func cardStyle(radius: CGFloat = AppRadius.card) -> some View {
         self
             .background(AppTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.primary.opacity(0.075), lineWidth: 1)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke(AppTheme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.035), radius: 6, y: 2)
     }
 }
 
 extension Font {
-    static let dashboardTitle: Font = .system(size: 28, weight: .bold, design: .rounded)
-    static let cardValue: Font = .system(size: 32, weight: .bold, design: .rounded)
+    static let dashboardTitle: Font = .system(size: 20, weight: .semibold)
+    static let cardValue: Font = .system(size: 28, weight: .semibold)
     static let cardLabel: Font = .system(size: 12, weight: .medium)
-    static let sectionTitle: Font = .system(size: 18, weight: .semibold, design: .rounded)
+    static let sectionTitle: Font = .system(size: 16, weight: .semibold)
 }

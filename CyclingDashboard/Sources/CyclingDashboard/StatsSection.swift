@@ -23,7 +23,7 @@ struct StatsSection: View {
     var avgHr: Double { let valid = filtered.filter { $0.avgHr > 0 }; return valid.reduce(0) { $0 + $1.avgHr } / Double(max(1, valid.count)) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: AppSpace.md) {
             HStack {
                 Text(route == nil ? "骑行统计" : "路线统计")
                     .font(.sectionTitle)
@@ -61,15 +61,15 @@ struct RideMetrics: View {
     var peakHeart: Double?
 
     var body: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 12) {
+        VStack(spacing: AppSpace.md) {
+            HStack(alignment: .lastTextBaseline, spacing: AppSpace.md) {
                 metric("里程", "bicycle", String(format: "%.1f", distance), "km", featured: true)
                 metric("移动时间", "clock", formatTime(minutes), "")
                 metric("平均速度", "speedometer", String(format: "%.1f", average), "km/h")
                 metric("平均心率", "heart", heart > 0 ? String(format: "%.0f", heart) : "—", "bpm")
             }
             Divider()
-            HStack(spacing: 12) {
+            HStack(spacing: AppSpace.md) {
                 if let count {
                     minor("骑行", "\(count) 次")
                 } else {
@@ -81,26 +81,42 @@ struct RideMetrics: View {
             }
         }
         .monospacedDigit()
-        .padding(.horizontal, 20).padding(.vertical, 17)
-        .background(LinearGradient(colors: [AppTheme.primary.opacity(0.085), .clear], startPoint: .leading, endPoint: .center))
-        .cardStyle()
+        .padding(.horizontal, AppSpace.xl)
+        .padding(.vertical, AppSpace.lg)
+        .cardStyle(radius: AppRadius.stat)
     }
 
     private func minor(_ label: String, _ value: String) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack { Text(label).foregroundStyle(.secondary); Text(value).fontWeight(.medium) }.fixedSize()
-            VStack(alignment: .leading) { Text(label).foregroundStyle(.secondary); Text(value) }
+            HStack(spacing: AppSpace.xs) {
+                Text(label).foregroundStyle(AppTheme.textMuted)
+                Text(value).fontWeight(.medium).foregroundStyle(AppTheme.text)
+            }.fixedSize()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).foregroundStyle(AppTheme.textMuted)
+                Text(value).fontWeight(.medium).foregroundStyle(AppTheme.text)
+            }
         }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func metric(_ label: String, _ icon: String, _ value: String, _ unit: String, featured: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label(label, systemImage: icon).font(.callout.weight(.medium))
-                .foregroundStyle(featured ? AppTheme.accentInk : AppTheme.textMuted)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.system(size: 29, weight: .semibold, design: .rounded))
-                    .foregroundStyle(featured ? AppTheme.accentInk : AppTheme.text)
-                if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: AppSpace.xs) {
+            HStack(spacing: AppSpace.xxs) {
+                Image(systemName: icon)
+                    .foregroundStyle(featured ? AppTheme.accentInk : AppTheme.textMuted)
+                Text(label)
+                    .foregroundStyle(AppTheme.textMuted)
+            }
+            .font(.system(size: 13, weight: .medium))
+            HStack(alignment: .firstTextBaseline, spacing: AppSpace.xxs) {
+                Text(value)
+                    .font(.system(size: featured ? 36 : 24, weight: .semibold))
+                    .foregroundStyle(AppTheme.text)
+                if !unit.isEmpty {
+                    Text(unit)
+                        .font(featured ? .system(size: 13, weight: .regular) : .caption)
+                        .foregroundStyle(AppTheme.textMuted)
+                }
             }.lineLimit(1).minimumScaleFactor(0.58)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
